@@ -72,7 +72,7 @@ const getDashboard = async (user) => {
 
   // Distribusi level berdasarkan Risk After Mitigation
   const [levels] = await query(
-    `SELECT lm.level, lm.color, COUNT(*) AS total
+    `SELECT lm.level, lm.color, COUNT(rr.id) AS total
        FROM risk_level_master lm
        LEFT JOIN risk_registers rr
          ON ${SCORE_SUB.after} BETWEEN lm.min_score AND lm.max_score ${andWhere}

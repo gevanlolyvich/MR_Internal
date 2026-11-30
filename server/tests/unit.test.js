@@ -17,6 +17,8 @@ const {
 const { calcScore } = require('../src/utils/riskLevel');
 const { parsePagination } = require('../src/utils/pagination');
 const ApiError = require('../src/utils/ApiError');
+const repo = require('../src/modules/risk-registers/riskRegister.repository');
+const { flattenRows } = require('../src/modules/export/export.service');
 
 describe('Permission matrix', () => {
   test('Risk Officer TIDAK boleh approve', () => {
@@ -124,5 +126,84 @@ describe('ApiError', () => {
     expect(ApiError.forbidden().statusCode).toBe(403);
     expect(ApiError.notFound().statusCode).toBe(404);
     expect(ApiError.conflict().statusCode).toBe(409);
+  });
+});
+
+describe('Excel export Risk Register', () => {
+  test('memasangkan cause dan mitigation per index serta memecah dokumen ke baris berbeda', async () => {
+    const spy = jest.spyOn(repo, 'findNested').mockResolvedValue([
+      {
+        category_name: 'Keuangan',
+        events: [
+          {
+            event_code: 'R-26-C1C-001',
+            name: 'Risk Event 1',
+            inherent_likelihood: 3,
+            inherent_impact: 3,
+            inherent_score: 9,
+            control_present: 'Ada',
+            control_adequacy: 'Cukup',
+            control_implementation_pct: 80,
+            residual_likelihood: 2,
+            residual_impact: 2,
+            residual_score: 4,
+            after_likelihood: 1,
+            after_impact: 1,
+            after_score: 1,
+            causes: [
+              { name: 'Cause 1', source_name: 'Internal', severity_description: 'Dampak 1', rp_amount: 1000, work_unit: 'Unit A' },
+              { name: 'Cause 2', source_name: 'Eksternal', severity_description: 'Dampak 2', rp_amount: 2000, work_unit: 'Unit B' },
+            ],
+            mitigation_items: JSON.stringify([
+              {
+                id: 'm1',
+                description: 'Mitigasi 1',
+                instruction: { text: 'Instruksi 1', note: 'Catatan MR 1' },
+                realization: { note: 'Realisasi 1' },
+                documents: [{ original_name: 'bukti-1.pdf' }, { original_name: 'bukti-2.pdf' }],
+                follow_up_status: 'SELESAI',
+                mr_note: 'MR akhir 1',
+              },
+              {
+                id: 'm2',
+                description: 'Mitigasi 2',
+                instruction: { text: 'Instruksi 2', note: 'Catatan MR 2' },
+                realization: { note: 'Realisasi 2' },
+                documents: [{ original_name: 'bukti-3.pdf' }, { original_name: 'bukti-4.pdf' }],
+                follow_up_status: 'BELUM_MEMADAI',
+                mr_note: 'MR akhir 2',
+              },
+            ]),
+          },
+        ],
+      },
+    ]);
+
+    const levels = [
+      { min_score: 1, max_score: 4, level: 'Rendah' },
+      { min_score: 5, max_score: 9, level: 'Moderat' },
+      { min_score: 10, max_score: 16, level: 'Tinggi' },
+      { min_score: 17, max_score: 25, level: 'Ekstrem' },
+    ];
+    const rows = await flattenRows(
+      [{ id: 1, risk_code: 'RISK-2026-0001', objective: 'Objective', status: 'APPROVED', owner_name: 'Owner', officer_name: 'Officer', branch_name: 'Branch' }],
+      levels
+    );
+
+    expect(rows).toHaveLength(4);
+    expect(rows[0].cause).toBe('Cause 1');
+    expect(rows[0].source).toBe('Internal');
+    expect(rows[0].treatment).toBe('Mitigasi 1');
+    expect(rows[0].documents).toBe('bukti-1.pdf');
+    expect(rows[1].documents).toBe('bukti-2.pdf');
+    expect(rows[2].cause).toBe('Cause 2');
+    expect(rows[2].treatment).toBe('Mitigasi 2');
+    expect(rows[2].documents).toBe('bukti-3.pdf');
+    expect(rows[3].documents).toBe('bukti-4.pdf');
+    expect(rows.some((r) => r.cause.includes(',') || r.cause.includes('|'))).toBe(false);
+    expect(rows.some((r) => r.documents.includes(',' ) || r.documents.includes('|'))).toBe(false);
+    expect(rows.some((r) => r.treatment.includes('|'))).toBe(false);
+
+    spy.mockRestore();
   });
 });

@@ -10,6 +10,9 @@ import { SECTIONS } from '../../constants';
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
+const previewEventCode = (year, branchCode, sequence) =>
+  `R-${String(year).slice(-2)}-${branchCode || '-'}-${String(sequence).padStart(3, '0')}`;
+
 const blankCause = () => ({
   key: uid(),
   name: '',
@@ -482,6 +485,9 @@ export default function RiskRegisterFormPage() {
                 <div key={ev.key} className="mb-2 rounded border border-slate-200 bg-white p-3">
                   <div className="flex items-end justify-between gap-3">
                     <div className="flex-1">
+                      <p className="mb-1 text-[11px] font-semibold text-primary-700">
+                        Kode otomatis: {previewEventCode(header?.year || new Date().getFullYear(), user?.branch_code, ei + 1)}
+                      </p>
                       <Field
                         label={`${categories.find((c) => String(c.id) === String(cat.category_id))?.name || 'Kategori'} / Risk Event ${ei + 1}`}
                         required

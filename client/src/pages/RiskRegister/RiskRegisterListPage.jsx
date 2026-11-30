@@ -12,6 +12,25 @@ const CURRENT_YEAR = new Date().getFullYear();
 const YEARS = Array.from({ length: 6 }, (_, i) => CURRENT_YEAR - i);
 const LEVELS = ['Rendah', 'Moderat', 'Tinggi', 'Ekstrem'];
 
+function EventLevelStack({ items, field }) {
+  if (!items?.length) return <span className="text-xs text-slate-400">-</span>;
+  return (
+    <div className="space-y-1">
+      {items.map((item, i) => (
+        <div key={`${item.event_code}-${i}`} className="flex items-center gap-1.5">
+          <span
+            className="w-[68px] shrink-0 truncate text-[10px] text-slate-400"
+            title={`${item.event_code} — ${item.event_name || ''}`}
+          >
+            {item.event_code}
+          </span>
+          <LevelBadge {...(item[field] || {})} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function RiskRegisterListPage() {
   const { can, user } = useAuth();
   const toast = useToast();
@@ -203,7 +222,7 @@ export default function RiskRegisterListPage() {
           <EmptyState title="Belum ada Risk Register" description="Klik 'Buat Risk Register' untuk memulai." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="table-base min-w-[1100px]">
+            <table className="table-base min-w-[1400px]">
               <thead>
                 <tr>
                   <th>Risk Code</th>
@@ -232,9 +251,9 @@ export default function RiskRegisterListPage() {
                       <td>{r.owner_name}</td>
                       <td>{r.officer_name}</td>
                       <td className="text-xs">{r.branch_name}</td>
-                      <td><LevelBadge {...(r.inherent || {})} /></td>
-                      <td><LevelBadge {...(r.residual || {})} /></td>
-                      <td><LevelBadge {...(r.after || {})} /></td>
+                      <td className="align-top"><EventLevelStack items={r.event_levels} field="inherent" /></td>
+                      <td className="align-top"><EventLevelStack items={r.event_levels} field="residual" /></td>
+                      <td className="align-top"><EventLevelStack items={r.event_levels} field="after" /></td>
                       <td><StatusBadge status={r.status} /></td>
                       <td className="whitespace-nowrap text-xs text-slate-500">
                         {new Date(r.created_at).toLocaleDateString('id-ID')}

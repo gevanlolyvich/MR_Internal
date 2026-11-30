@@ -8,7 +8,7 @@ const scopeOf = (user) => ({ role: user.role, userId: user.id });
 
 exports.list = asyncHandler(async (req, res) => {
   const pagination = parsePagination(req.query, 15, 100);
-  const result = await service.getList(req.query, scopeOf(req.user), pagination);
+  const result = await service.getList(req.query, scopeOf(req.user), pagination, { withEventLevels: true });
   res.json({ success: true, ...result });
 });
 

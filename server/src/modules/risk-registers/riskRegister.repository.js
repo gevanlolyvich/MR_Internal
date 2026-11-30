@@ -144,7 +144,7 @@ const findNested = async (id, conn = null) => {
 
   const catIds = cats.map((c) => c.id);
   const [events] = await runner.query(
-    `SELECT e.id, e.category_row_id, e.name, e.sort_order,
+    `SELECT e.id, e.category_row_id, e.event_code, e.name, e.sort_order,
             e.inherent_likelihood, e.inherent_impact, e.inherent_score,
             e.control_present, e.control_adequacy, e.control_implementation_pct,
             e.residual_likelihood, e.residual_impact, e.residual_score,
@@ -200,7 +200,7 @@ const insertRegister = async (conn, header) => {
   return result.insertId;
 };
 
-const replaceNested = async (conn, registerId, categories) => {
+const replaceNested = async (conn, registerId, categories, eventCodePrefix = '') => {
   await conn.query('DELETE FROM risk_register_categories WHERE risk_register_id = ?', [registerId]);
 
   let order = 0;
@@ -213,17 +213,19 @@ const replaceNested = async (conn, registerId, categories) => {
 
     let evOrder = 0;
     for (const ev of cat.events || []) {
+      const eventCode = `${eventCodePrefix}-${String(evOrder + 1).padStart(3, '0')}`;
       const [evRes] = await conn.query(
         `INSERT INTO risk_register_events
-           (category_row_id, name, sort_order,
+           (category_row_id, event_code, name, sort_order,
             inherent_likelihood, inherent_impact, inherent_score,
             control_present, control_adequacy, control_implementation_pct,
             residual_likelihood, residual_impact, residual_score,
             after_likelihood, after_impact, after_score,
             mitigation_items)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           categoryRowId,
+          eventCode,
           ev.name,
           evOrder++,
           ev.inherent ? ev.inherent.likelihood : null,

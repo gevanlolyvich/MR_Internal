@@ -468,6 +468,7 @@ export default function RiskRegisterDetailPage() {
                   <div key={ev.id} className="rounded-lg border border-slate-200 p-4">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
                       <div>
+                        <p className="text-[11px] font-semibold text-primary-700">{ev.event_code || '-'}</p>
                         <p className="text-xs font-semibold uppercase text-slate-400">{cat.category_name}</p>
                         <p className="text-sm font-semibold text-slate-700">{ev.name}</p>
                       </div>

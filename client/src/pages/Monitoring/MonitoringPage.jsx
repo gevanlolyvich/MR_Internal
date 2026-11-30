@@ -234,6 +234,7 @@ export default function MonitoringPage() {
                   {followUps.map((row) => (
                     <tr key={row.id}>
                       <td className="break-words">
+                        <p className="text-[11px] font-semibold text-primary-700">{row.event_code || '-'}</p>
                         <p className="font-semibold leading-snug text-slate-700">{row.event_name}</p>
                         <p className="mt-0.5 break-words text-xs text-slate-400">{row.category_name}</p>
                       </td>

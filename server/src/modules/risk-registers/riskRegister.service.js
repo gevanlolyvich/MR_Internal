@@ -16,6 +16,11 @@ const CONTROL_PRESENT = ['ADA', 'TIDAK_ADA'];
 const CONTROL_ADEQUACY = ['MEMADAI', 'BELUM_MEMADAI'];
 
 const isNonEmptyString = (v) => typeof v === 'string' && v.trim().length > 0;
+
+const eventCodePrefix = async (year, branchId) => {
+  const [rows] = await query('SELECT code FROM branches WHERE id = ?', [branchId]);
+  return `R-${String(year).slice(-2)}-${rows[0]?.code || '-'}`;
+};
 const trimmed = (v) => (isNonEmptyString(v) ? v.trim() : null);
 
 const loadLevels = async () => {
@@ -257,6 +262,7 @@ const createRegister = async (payload, req) => {
 
   const year = new Date().getFullYear();
   const nested = buildNested(normalized);
+  const prefix = await eventCodePrefix(year, branchId);
 
   const registerId = await withTransaction(async (conn) => {
     const riskCode = await repo.nextRiskCode(conn, year);
@@ -270,7 +276,7 @@ const createRegister = async (payload, req) => {
       status: STATUS.DRAFT,
       created_by: user.id,
     });
-    await repo.replaceNested(conn, id, nested);
+    await repo.replaceNested(conn, id, nested, prefix);
 
     const header = await repo.findHeader(id, conn);
 
@@ -304,6 +310,7 @@ const updateRegister = async (id, payload, req) => {
   if (errors.length) throw ApiError.badRequest('Validasi gagal', errors);
 
   const nested = buildNested(normalized);
+  const prefix = await eventCodePrefix(header.year, branchId);
 
   await withTransaction(async (conn) => {
     await repo.updateHeader(conn, id, {
@@ -312,7 +319,7 @@ const updateRegister = async (id, payload, req) => {
       branch_id: branchId,
       updated_at: new Date(),
     });
-    await repo.replaceNested(conn, id, nested);
+    await repo.replaceNested(conn, id, nested, prefix);
 
     const [verRows] = await conn.query(
       'SELECT COALESCE(MAX(version), 0) AS maxv FROM risk_mitigation_histories WHERE risk_register_id = ?',
@@ -390,15 +397,30 @@ const submitRegister = async (id, req) => {
   return getDetail(id, user);
 };
 
-const getList = async (filters, scope, pagination) => {
+const getList = async (filters, scope, pagination, options = {}) => {
   const { rows, total } = await repo.findList(filters, scope, pagination);
   const levels = await loadLevels();
   const levelOfScore = (s) => (s === null || s === undefined ? null : levelOf(Number(s), levels));
-  const data = rows.map((r) => ({
-    ...r,
-    inherent: r.inherent_score === null ? null : { score: r.inherent_score, ...levelOfScore(r.inherent_score) },
-    residual: r.residual_score === null ? null : { score: r.residual_score, ...levelOfScore(r.residual_score) },
-    after: r.after_score === null ? null : { score: r.after_score, ...levelOfScore(r.after_score) },
+  const data = await Promise.all(rows.map(async (r) => {
+    const item = {
+      ...r,
+      inherent: r.inherent_score === null ? null : { score: r.inherent_score, ...levelOfScore(r.inherent_score) },
+      residual: r.residual_score === null ? null : { score: r.residual_score, ...levelOfScore(r.residual_score) },
+      after: r.after_score === null ? null : { score: r.after_score, ...levelOfScore(r.after_score) },
+    };
+
+    if (options.withEventLevels) {
+      const nested = await repo.findNested(r.id);
+      item.event_levels = nested.flatMap((cat) => (cat.events || []).map((ev, index) => ({
+        event_code: ev.event_code || `E${index + 1}`,
+        event_name: ev.name,
+        inherent: ev.inherent_score === null ? null : { score: ev.inherent_score, ...levelOfScore(ev.inherent_score) },
+        residual: ev.residual_score === null ? null : { score: ev.residual_score, ...levelOfScore(ev.residual_score) },
+        after: ev.after_score === null ? null : { score: ev.after_score, ...levelOfScore(ev.after_score) },
+      })));
+    }
+
+    return item;
   }));
   return { items: data, total, page: pagination.page, limit: pagination.limit };
 };
@@ -479,6 +501,7 @@ const getMonitoringFollowUps = async (filters, scope) => {
             register_status: reg.status,
             category_name: cat.category_name,
             event_id: ev.id,
+            event_code: ev.event_code || '',
             event_name: ev.name,
             item_id: it.id || null,
             description: it.description || '-',
