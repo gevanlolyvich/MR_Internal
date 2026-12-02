@@ -184,7 +184,7 @@ export default function RiskRegisterListPage() {
               ))}
             </select>
           </Field>
-          <Field label="Risk Level">
+          <Field label="Risk Level (After Mitigasi)">
             <select className="input" value={filters.level} onChange={(e) => setF('level', e.target.value)}>
               <option value="">Semua level</option>
               {LEVELS.map((l) => (

@@ -3,10 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import api, { parseError, downloadDocument } from '../../api/client';
 import { Card, PageHeader, Spinner, EmptyState, Field } from '../../components/ui/Common';
 import { useToast } from '../../contexts/ToastContext';
-import { STATUS, STATUS_LABEL, FOLLOW_UP_STATUS_LABEL } from '../../constants';
+import { STATUS, STATUS_LABEL, FOLLOW_UP_STATUS_LABEL, FOLLOW_UP_STATUS_OPTIONS } from '../../constants';
 
 const YEARS = Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i);
-const LEVELS = ['Rendah', 'Moderat', 'Tinggi', 'Ekstrem'];
 
 const STATUS_CARDS = [
   {
@@ -63,12 +62,12 @@ export default function MonitoringPage() {
   const toast = useToast();
   const navigate = useNavigate();
 
-  const [filters, setFilters] = useState({ year: '', branch: '', category: '', level: '', owner: '' });
+  const [filters, setFilters] = useState({ year: '', branch: '', category: '' });
   const [summary, setSummary] = useState([]);
   const [branches, setBranches] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [users, setUsers] = useState([]);
   const [activeStatus, setActiveStatus] = useState('');
+  const [followUpStatus, setFollowUpStatus] = useState('');
   const [followUps, setFollowUps] = useState([]);
   const [loading, setLoading] = useState(true);
   const [followUpsLoading, setFollowUpsLoading] = useState(false);
@@ -76,7 +75,6 @@ export default function MonitoringPage() {
   useEffect(() => {
     api.get('/branches').then((r) => setBranches(r.data.data || [])).catch(() => {});
     api.get('/masters/categories').then((r) => setCategories((r.data.data || []).filter((c) => c.status === 'ACTIVE'))).catch(() => {});
-    api.get('/users').then((r) => setUsers(r.data.data || [])).catch(() => {});
   }, []);
 
   const clean = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== '' && v !== null));
@@ -98,16 +96,23 @@ export default function MonitoringPage() {
   }, [load]);
 
   useEffect(() => {
-    if (!activeStatus) {
+    if (!activeStatus && !followUpStatus) {
       setFollowUps([]);
       return undefined;
     }
     let cancelled = false;
     setFollowUpsLoading(true);
     api
-      .get('/monitoring/follow-ups', { params: { ...clean(filters), status: activeStatus } })
+      .get('/monitoring/follow-ups', {
+        params: {
+          ...clean(filters),
+          ...(activeStatus ? { status: activeStatus } : {}),
+        },
+      })
       .then((r) => {
-        if (!cancelled) setFollowUps(r.data.items || []);
+        if (cancelled) return;
+        const items = r.data.items || [];
+        setFollowUps(followUpStatus ? items.filter((it) => it.follow_up_status === followUpStatus) : items);
       })
       .catch((err) => {
         if (!cancelled) toast.error(parseError(err).message);
@@ -118,7 +123,7 @@ export default function MonitoringPage() {
     return () => {
       cancelled = true;
     };
-  }, [activeStatus, filters, toast]);
+  }, [activeStatus, followUpStatus, filters, toast]);
 
   const setF = (k, v) => {
     setFilters((f) => ({ ...f, [k]: v }));
@@ -140,7 +145,7 @@ export default function MonitoringPage() {
       <PageHeader title="Dashboard Monitoring" subtitle="Pantau status tindak lanjut dan detail item mitigasi per status" />
 
       <Card className="mb-4 p-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Branch">
             <select className="input" value={filters.branch} onChange={(e) => setF('branch', e.target.value)}>
               <option value="">Semua</option>
@@ -161,18 +166,12 @@ export default function MonitoringPage() {
               {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </Field>
-          <Field label="Risk Owner">
-            <select className="input" value={filters.owner} onChange={(e) => setF('owner', e.target.value)}>
+          <Field label="Status">
+            <select className="input" value={followUpStatus} onChange={(e) => setFollowUpStatus(e.target.value)}>
               <option value="">Semua</option>
-              {users.filter((u) => u.role === 'RISK_OWNER').map((u) => (
-                <option key={u.id} value={u.id}>{u.name}</option>
+              {FOLLOW_UP_STATUS_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
               ))}
-            </select>
-          </Field>
-          <Field label="Risk Level">
-            <select className="input" value={filters.level} onChange={(e) => setF('level', e.target.value)}>
-              <option value="">Semua</option>
-              {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
             </select>
           </Field>
         </div>
@@ -196,14 +195,24 @@ export default function MonitoringPage() {
         ))}
       </div>
 
-      {activeStatus && (
+      {(activeStatus || followUpStatus) && (
         <Card className="mb-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
             <div>
-              <h3 className="text-sm font-semibold text-slate-700">{STATUS_LABEL[activeStatus]}</h3>
+              <h3 className="text-sm font-semibold text-slate-700">
+                {activeStatus ? STATUS_LABEL[activeStatus] : FOLLOW_UP_STATUS_LABEL[followUpStatus]}
+              </h3>
               <p className="text-xs text-slate-400">{followUps.length} item mitigasi</p>
             </div>
-            <button className="btn-secondary btn-sm" onClick={() => setActiveStatus('')}>Tutup</button>
+            <button
+              className="btn-secondary btn-sm"
+              onClick={() => {
+                setActiveStatus('');
+                setFollowUpStatus('');
+              }}
+            >
+              Tutup
+            </button>
           </div>
           {followUpsLoading ? (
             <Spinner />

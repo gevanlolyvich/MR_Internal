@@ -11,7 +11,6 @@ const TYPES = [
   { key: 'impacts', label: 'Impact', fields: ['score', 'name', 'description'] },
   { key: 'levels', label: 'Risk Level', fields: ['min_score', 'max_score', 'level', 'color'] },
   { key: 'sources', label: 'Risk Source', fields: ['code', 'name', 'status'] },
-  { key: 'severities', label: 'Severity', fields: ['score', 'description', 'rp_value', 'status'] },
   { key: 'tolerance', label: 'Risk Tolerance', fields: ['max_score', 'note'] },
 ];
 
@@ -25,7 +24,6 @@ const FIELD_LABEL = {
   max_score: 'Max Score',
   level: 'Level',
   color: 'Color (hex)',
-  rp_value: 'Rp Value',
   note: 'Note',
 };
 
@@ -97,7 +95,7 @@ export default function MasterDataPage() {
     setErrors([]);
     try {
       const body = { ...form };
-      ['score', 'min_score', 'max_score', 'rp_value'].forEach((k) => {
+      ['score', 'min_score', 'max_score'].forEach((k) => {
         if (body[k] !== undefined && body[k] !== '') body[k] = Number(body[k]);
       });
       const isNew = modal.mode === 'create';
@@ -215,8 +213,6 @@ export default function MasterDataPage() {
                                   <span className="h-4 w-4 rounded" style={{ backgroundColor: row[f] }} />
                                   {row[f]}
                                 </span>
-                              ) : f === 'rp_value' ? (
-                                row[f] !== null && row[f] !== undefined ? Number(row[f]).toLocaleString('id-ID') : '-'
                               ) : (
                                 row[f]
                               )}
@@ -290,7 +286,7 @@ export default function MasterDataPage() {
                 ) : (
                   <input
                     className="input"
-                    type={['score', 'min_score', 'max_score', 'rp_value'].includes(f) ? 'number' : 'text'}
+                    type={['score', 'min_score', 'max_score'].includes(f) ? 'number' : 'text'}
                     value={form[f] ?? ''}
                     onChange={(e) => setForm((s) => ({ ...s, [f]: e.target.value }))}
                   />

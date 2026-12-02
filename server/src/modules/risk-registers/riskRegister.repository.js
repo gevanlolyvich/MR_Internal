@@ -55,9 +55,10 @@ const findList = async (filters = {}, scope = {}, pagination = {}) => {
   }
   if (filters.level) {
     where.push(
-      `EXISTS (SELECT 1 FROM risk_level_master lm
-                WHERE lm.level = ?
-                  AND ${SCORE_SUB.after} BETWEEN lm.min_score AND lm.max_score)`
+      `EXISTS (SELECT 1 FROM risk_register_categories c4
+                 JOIN risk_register_events e4 ON e4.category_row_id = c4.id
+                 JOIN risk_level_master lm ON e4.after_score BETWEEN lm.min_score AND lm.max_score
+                WHERE c4.risk_register_id = rr.id AND lm.level = ?)`
     );
     params.push(filters.level);
   }
