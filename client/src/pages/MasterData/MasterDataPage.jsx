@@ -147,9 +147,7 @@ export default function MasterDataPage() {
         {tab === 'tolerance' ? (
           <Card className="max-w-xl p-5">
             <p className="mb-4 text-sm text-slate-600">
-              Risk Tolerance: skor Risk After Mitigation <b>≤ {tolerance.max_score}</b> dianggap{' '}
-              <b>Within Risk Tolerance</b>, selain itu <b>Exceeds Risk Tolerance</b>.
-              Threshold ini bersifat konfigurasi, bukan mengubah alur approval.
+              Atur ambang batas skor Risk After Mitigation untuk Risk Tolerance.
             </p>
             <div className="grid gap-3">
               <Field label="Max Score (Within Tolerance)" required hint="1–25" error={errOf('max_score')}>

@@ -9,6 +9,8 @@ import { useToast } from '../../contexts/ToastContext';
 import { SECTIONS } from '../../constants';
 
 const uid = () => Math.random().toString(36).slice(2, 9);
+const CURRENT_YEAR = new Date().getFullYear();
+const YEAR_OPTIONS = Array.from({ length: CURRENT_YEAR - 2023 }, (_, i) => 2024 + i);
 
 const previewEventCode = (year, branchCode, sequence) =>
   `R-${String(year).slice(-2)}-${branchCode || '-'}-${String(sequence).padStart(3, '0')}`;
@@ -35,7 +37,7 @@ const blankEvent = () => ({
   after: { likelihood: '', impact: '' },
 });
 const blankCategory = () => ({ key: uid(), category_id: '', events: [blankEvent()] });
-const blankForm = () => ({ objective: '', risk_owner_id: '', categories: [blankCategory()] });
+const blankForm = () => ({ year: CURRENT_YEAR, objective: '', risk_owner_id: '', categories: [blankCategory()] });
 
 const score = (l, i) => (Number(l) > 0 && Number(i) > 0 ? Number(l) * Number(i) : null);
 
@@ -104,6 +106,7 @@ export default function RiskRegisterFormPage() {
         setHeader(d);
         setInitialVersion(d.current_version);
         setForm({
+          year: d.year || CURRENT_YEAR,
           objective: d.objective,
           risk_owner_id: d.risk_owner_id,
           categories: (d.categories || []).map((cat) => ({
@@ -188,7 +191,7 @@ export default function RiskRegisterFormPage() {
     }
     if (prefix === 'cause') return errors.filter((e) => e.field.includes('.causes['));
     if (prefix === 'treatment') return errors.filter((e) => e.field.includes('.mitigation_items'));
-    if (prefix === 'objective') return errors.filter((e) => e.field === 'objective');
+    if (prefix === 'objective') return errors.filter((e) => ['objective', 'year'].includes(e.field));
     if (prefix === 'risk_owner') return errors.filter((e) => e.field === 'risk_owner_id');
     return errors.filter((e) => e.field.includes('.' + prefix));
   };
@@ -204,6 +207,7 @@ export default function RiskRegisterFormPage() {
     const errs = [];
     const push = (field, message) => errs.push({ field, message });
 
+    if (!form.year) push('year', 'Tahun wajib dipilih');
     if (!form.objective.trim()) push('objective', 'Objective wajib diisi');
     if (!form.risk_owner_id) push('risk_owner_id', 'Risk Owner wajib dipilih');
     if (!form.categories.length) push('categories', 'Minimal 1 Risk Category wajib diisi');
@@ -244,6 +248,7 @@ export default function RiskRegisterFormPage() {
   };
 
   const payload = () => ({
+    year: Number(form.year),
     objective: form.objective,
     risk_owner_id: Number(form.risk_owner_id),
     categories: form.categories.map((cat) => ({
@@ -417,6 +422,17 @@ export default function RiskRegisterFormPage() {
               />
             </Field>
             <div className="space-y-3">
+              <Field label="Tahun" required error={errFor('year')}>
+                <select
+                  className="input"
+                  value={form.year}
+                  onChange={(e) => mutate((f) => { f.year = Number(e.target.value); })}
+                >
+                  {YEAR_OPTIONS.map((y) => (
+                    <option key={y} value={y}>{y}</option>
+                  ))}
+                </select>
+              </Field>
               <Field label="Branch / Unit Kerja (Risk Officer)" hint="Mengikuti User Management Anda">
                 <input className="input" disabled value={user?.branch_name || '-'} />
               </Field>
@@ -486,7 +502,7 @@ export default function RiskRegisterFormPage() {
                   <div className="flex items-end justify-between gap-3">
                     <div className="flex-1">
                       <p className="mb-1 text-[11px] font-semibold text-primary-700">
-                        Kode otomatis: {previewEventCode(header?.year || new Date().getFullYear(), user?.branch_code, ei + 1)}
+                        Kode otomatis: {previewEventCode(form.year || CURRENT_YEAR, user?.branch_code, ei + 1)}
                       </p>
                       <Field
                         label={`${categories.find((c) => String(c.id) === String(cat.category_id))?.name || 'Kategori'} / Risk Event ${ei + 1}`}
@@ -614,6 +630,7 @@ export default function RiskRegisterFormPage() {
         >
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2 text-sm">
+              <p><span className="font-semibold">Tahun:</span> {form.year || '-'}</p>
               <p><span className="font-semibold">Objective:</span> {form.objective || '-'}</p>
               <p>
                 <span className="font-semibold">Risk Owner:{' '}</span>

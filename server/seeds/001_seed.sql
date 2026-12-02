@@ -111,10 +111,10 @@ INSERT IGNORE INTO `severity_levels` (`score`,`description`,`rp_value`) VALUES
  (5,'Kerugian mengancam kelangsungan usaha',25000000000);
 
 -- ------------------------------------------------------------
--- Risk Tolerance (maksimum skor dianggap Within Risk Tolerance)
+-- Risk Tolerance (konfigurasi matrix, 1 baris)
 -- ------------------------------------------------------------
 INSERT IGNORE INTO `risk_tolerance_config` (`id`,`max_score`,`note`) VALUES
- (1,9,'Skor <= 9 dianggap Within Risk Tolerance');
+ (1,9,NULL);
 
 -- ------------------------------------------------------------
 -- User contoh (3 role)

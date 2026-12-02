@@ -38,11 +38,19 @@ const levelOf = (score, levels) => {
   return { level: found ? found.level : 'Tidak Diketahui', color: found ? found.color : '#94a3b8' };
 };
 
-const validatePayload = async (payload, user) => {
+const validatePayload = async (payload, user, defaultYear = new Date().getFullYear()) => {
   const errors = [];
   const push = (field, message) => errors.push({ field, message });
 
   if (!isNonEmptyString(payload.objective)) push('objective', 'Objective wajib diisi');
+
+  const currentYear = new Date().getFullYear();
+  const year = payload.year === undefined || payload.year === null || payload.year === ''
+    ? Number(defaultYear)
+    : Number(payload.year);
+  if (!Number.isInteger(year) || year < 2024 || year > currentYear) {
+    push('year', `Tahun harus antara 2024 dan ${currentYear}`);
+  }
 
   const branchId = user.branch_id;
   if (!branchId) push('branch', 'Risk Officer harus memiliki branch di User Management');
@@ -162,7 +170,7 @@ const validatePayload = async (payload, user) => {
     });
   });
 
-  return { errors, normalized, branchId, levels };
+  return { errors, normalized, branchId, levels, year };
 };
 
 const buildNested = (normalized) => {
@@ -257,10 +265,9 @@ const assertComplete = (header, nested) => {
 
 const createRegister = async (payload, req) => {
   const user = req.user;
-  const { errors, normalized, branchId } = await validatePayload(payload, user);
+  const { errors, normalized, branchId, year } = await validatePayload(payload, user);
   if (errors.length) throw ApiError.badRequest('Validasi gagal', errors);
 
-  const year = new Date().getFullYear();
   const nested = buildNested(normalized);
   const prefix = await eventCodePrefix(year, branchId);
 
@@ -306,20 +313,27 @@ const updateRegister = async (id, payload, req) => {
     throw ApiError.forbidden('Anda hanya dapat mengedit Risk Register milik Anda');
   }
 
-  const { errors, normalized, branchId } = await validatePayload(payload, user);
+  const { errors, normalized, branchId, year } = await validatePayload(payload, user, header.year);
   if (errors.length) throw ApiError.badRequest('Validasi gagal', errors);
 
   const nested = buildNested(normalized);
-  const prefix = await eventCodePrefix(header.year, branchId);
+  const yearChanged = Number(header.year) !== year;
+  const prefix = await eventCodePrefix(year, branchId);
 
   await withTransaction(async (conn) => {
-    await repo.updateHeader(conn, id, {
+    const headerFields = {
       objective: payload.objective.trim(),
       risk_owner_id: Number(payload.risk_owner_id),
       branch_id: branchId,
       updated_at: new Date(),
-    });
+    };
+    if (yearChanged) {
+      headerFields.year = year;
+      headerFields.risk_code = await repo.nextRiskCode(conn, year);
+    }
+    await repo.updateHeader(conn, id, headerFields);
     await repo.replaceNested(conn, id, nested, prefix);
+    const updatedHeader = await repo.findHeader(id, conn);
 
     const [verRows] = await conn.query(
       'SELECT COALESCE(MAX(version), 0) AS maxv FROM risk_mitigation_histories WHERE risk_register_id = ?',
@@ -330,9 +344,9 @@ const updateRegister = async (id, payload, req) => {
     await repo.insertMitigationHistory(conn, {
       risk_register_id: id,
       version: nextVersion,
-      snapshot: buildSnapshot(header, nested),
+      snapshot: buildSnapshot(updatedHeader, nested),
       action: 'UPDATE_MITIGATION',
-      approval_status: header.status,
+      approval_status: updatedHeader.status,
       created_by: user.id,
     });
     await repo.updateHeader(conn, id, { current_version: nextVersion });

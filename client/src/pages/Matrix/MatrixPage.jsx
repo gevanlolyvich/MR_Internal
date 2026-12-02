@@ -25,6 +25,15 @@ export default function MatrixPage() {
   const likelihoods = [...data.likelihood].sort((a, b) => b.score - a.score); // 5 di atas
   const impacts = [...data.impact].sort((a, b) => a.score - b.score); // 1 di kiri
   const cells = mode === 'after' ? data.cells : data.inherent_cells;
+  const levelCounts = {};
+  data.levels.forEach((l) => {
+    levelCounts[l.level] = 0;
+  });
+  Object.entries(cells).forEach(([key, total]) => {
+    const [likelihoodScore, impactScore] = key.split('-').map(Number);
+    const lv = levelOf(likelihoodScore * impactScore);
+    if (lv) levelCounts[lv.level] += Number(total) || 0;
+  });
 
   return (
     <div>
@@ -115,28 +124,15 @@ export default function MatrixPage() {
                 <li key={l.min_score} className="flex items-center gap-3 text-sm">
                   <span className="h-5 w-5 rounded" style={{ backgroundColor: l.color }} />
                   <span className="font-semibold">{l.level}</span>
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                    {levelCounts[l.level] || 0}
+                  </span>
                   <span className="text-slate-400">
                     skor {l.min_score}–{l.max_score}
                   </span>
                 </li>
               ))}
             </ul>
-          </Card>
-
-          <Card className="p-4">
-            <h3 className="mb-2 text-sm font-semibold text-slate-700">Risk Tolerance</h3>
-            <p className="text-sm text-slate-600">
-              Skor <b>≤ {data.tolerance.max_score}</b> → Within Risk Tolerance
-            </p>
-            <p className="mt-1 text-sm text-slate-600">
-              Skor <b>&gt; {data.tolerance.max_score}</b> → Exceeds Risk Tolerance
-            </p>
-            {data.tolerance.note && (
-              <p className="mt-2 rounded bg-slate-50 px-3 py-2 text-xs text-slate-500">{data.tolerance.note}</p>
-            )}
-            <p className="mt-3 text-[11px] text-slate-400">
-              Dapat diubah di Master Data → Risk Tolerance (tidak mengubah alur approval).
-            </p>
           </Card>
 
           <Card className="p-4">

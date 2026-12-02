@@ -5,6 +5,7 @@ const idRule = param('id').isInt({ min: 1 }).withMessage('Id tidak valid');
 
 // Validasi mendalam (nested) dilakukan di service; di sini hanya cek struktur dasar.
 const createRules = [
+  body('year').optional().isInt({ min: 2024 }).withMessage('Tahun tidak valid'),
   body('objective').trim().notEmpty().withMessage('Objective wajib diisi'),
   body('risk_owner_id').notEmpty().withMessage('Risk Owner wajib dipilih').isInt({ min: 1 }),
   body('categories').isArray({ min: 1 }).withMessage('Minimal 1 Risk Category'),
