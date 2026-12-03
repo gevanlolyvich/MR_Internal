@@ -88,6 +88,9 @@ const approve = async (id, req) => {
   if (!header) throw ApiError.notFound('Risk Register tidak ditemukan');
 
   let { newStatus, action } = assertApprovable(header, user);
+  if (user.role === ROLES.RISK_OWNER) {
+    await rrService.assertApprovalComplete(id);
+  }
   const assessments = req.body?.assessments;
   const mrNotes = assessments ? assessments.map((a) => String(a.note || '').trim()).join(' | ') : null;
 

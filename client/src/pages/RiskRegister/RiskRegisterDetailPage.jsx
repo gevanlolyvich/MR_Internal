@@ -170,6 +170,14 @@ export default function RiskRegisterDetailPage() {
       parseMitigations(e.mitigation_items).map((it) => ({ ...it, eventName: e.name }))
     )
   );
+  const treatmentAfterIncomplete =
+    canApproveOwner &&
+    (data.categories || []).some((c) =>
+      (c.events || []).some((e) => {
+        const items = parseMitigations(e.mitigation_items).filter((it) => String(it?.description || '').trim());
+        return !items.length || e.after_score === null || e.after_score === undefined;
+      })
+    );
   const instructionOf = (it) =>
     instructionDraft[it.id] || { text: it.instruction?.text || it.follow_up || '', note: it.instruction?.note || '' };
   const realizationOf = (it) => realizationDraft[it.id] ?? it.realization?.note ?? '';
@@ -315,7 +323,8 @@ export default function RiskRegisterDetailPage() {
       setApproveOpen(false);
       load();
     } catch (err) {
-      toast.error(parseError(err).message);
+      const p = parseError(err);
+      toast.error(p.details?.length ? `${p.message}. ${p.details[0].message}` : p.message);
     } finally {
       setBusy(false);
     }
@@ -434,6 +443,15 @@ export default function RiskRegisterDetailPage() {
             Rejected By: {rejectedNote.actor_role === 'MR' ? 'MR' : 'Risk Owner'}
           </p>
           <p className="mt-1"><span className="font-semibold">Reason:</span> {rejectedNote.reason || '-'}</p>
+        </div>
+      )}
+
+      {treatmentAfterIncomplete && (
+        <div className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <p className="font-semibold">Risk Treatment dan Risk After Mitigation belum lengkap</p>
+          <p className="mt-1">
+            Kedua bagian tersebut wajib diisi sebelum Risk Owner menyetujui register. Kembalikan ke Officer jika perlu dilengkapi.
+          </p>
         </div>
       )}
 

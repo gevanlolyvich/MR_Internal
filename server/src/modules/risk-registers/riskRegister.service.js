@@ -109,23 +109,24 @@ const validatePayload = async (payload, user, defaultYear = new Date().getFullYe
       if (!L_I_RANGE.includes(resL)) push(`${ePrefix}.residual.likelihood`, 'Residual Likelihood wajib 1-5');
       if (!L_I_RANGE.includes(resI)) push(`${ePrefix}.residual.impact`, 'Residual Impact wajib 1-5');
 
-      const mitigationItems = Array.isArray(ev.mitigation_items) ? ev.mitigation_items : [];
-      if (!mitigationItems.length) push(`${ePrefix}.mitigation_items`, 'Risk Treatment wajib memiliki minimal 1 item mitigasi');
-      mitigationItems.forEach((mi, miIdx) => {
-        const miPrefix = `${ePrefix}.mitigation_items[${miIdx}]`;
-        if (!isNonEmptyString(mi && mi.description)) push(`${miPrefix}.description`, 'Mitigation item tidak boleh kosong');
-      });
+      const mitigationItems = (Array.isArray(ev.mitigation_items) ? ev.mitigation_items : [])
+        .filter((mi) => isNonEmptyString(mi && mi.description));
 
-      const aftL = Number(ev.after && ev.after.likelihood);
-      const aftI = Number(ev.after && ev.after.impact);
-      if (!L_I_RANGE.includes(aftL)) push(`${ePrefix}.after.likelihood`, 'Risk After Mitigation Likelihood wajib 1-5');
-      if (!L_I_RANGE.includes(aftI)) push(`${ePrefix}.after.impact`, 'Risk After Mitigation Impact wajib 1-5');
+      const aftRawL = ev.after && ev.after.likelihood;
+      const aftRawI = ev.after && ev.after.impact;
+      const aftL = Number(aftRawL);
+      const aftI = Number(aftRawI);
+      const hasAfterInput = [aftRawL, aftRawI].some((v) => v !== undefined && v !== null && v !== '');
+      const hasAfter = L_I_RANGE.includes(aftL) && L_I_RANGE.includes(aftI);
+      if (hasAfterInput && !hasAfter) {
+        push(`${ePrefix}.after.likelihood`, 'Lengkapi Likelihood dan Impact Risk After Mitigation atau kosongkan keduanya');
+      }
 
       const hasError = errors.some((e) => e.field.startsWith(ePrefix) || e.field.startsWith(cPrefix));
       if (!hasError) {
         const inherent_score = calcScore(inhL, inhI);
         const residual_score = calcScore(resL, resI);
-        const after_score = calcScore(aftL, aftI);
+        const after_score = hasAfter ? calcScore(aftL, aftI) : null;
         normalized.push({
           category_id: Number(cat.category_id),
           name: ev.name.trim(),
@@ -164,7 +165,7 @@ const validatePayload = async (payload, user, defaultYear = new Date().getFullYe
               follow_up_history: Array.isArray(mi.follow_up_history) ? mi.follow_up_history : [],
             };
           }),
-          after: { likelihood: aftL, impact: aftI, score: after_score, ...levelOf(after_score, levels) },
+          after: hasAfter ? { likelihood: aftL, impact: aftI, score: after_score, ...levelOf(after_score, levels) } : null,
         });
       }
     });
@@ -236,7 +237,8 @@ const parseMitigationItems = (v) => {
   return [];
 };
 
-const assertComplete = (header, nested) => {
+const assertComplete = (header, nested, options = {}) => {
+  const { requireTreatment = false, requireAfter = false } = options;
   const errors = [];
   if (!header || !isNonEmptyString(header.objective)) errors.push({ field: 'objective', message: 'Objective wajib diisi' });
   if (!header.risk_owner_id) errors.push({ field: 'risk_owner_id', message: 'Risk Owner wajib dipilih' });
@@ -248,19 +250,46 @@ const assertComplete = (header, nested) => {
       const hasInherent = ev.inherent ? true : ev.inherent_score !== null && ev.inherent_score !== undefined;
       const hasResidual = ev.residual ? true : ev.residual_score !== null && ev.residual_score !== undefined;
       const hasAfter = ev.after ? true : ev.after_score !== null && ev.after_score !== undefined;
-      const mits = parseMitigationItems(ev.mitigation_items);
+      const mits = parseMitigationItems(ev.mitigation_items).filter((mi) => isNonEmptyString(mi && mi.description));
       if (!ev.causes || !ev.causes.length) errors.push({ field: `${base}::causes`, message: 'Setiap event harus memiliki minimal 1 Risk Cause' });
       if (!hasInherent) errors.push({ field: `${base}::inherent`, message: 'Inherent Risk belum lengkap' });
       if (!hasResidual) errors.push({ field: `${base}::residual`, message: 'Residual Risk belum lengkap' });
-      if (!mits.length) errors.push({ field: `${base}::mitigation_items`, message: 'Risk Treatment wajib memiliki minimal 1 item mitigasi' });
-      mits.forEach((mi, mii) => {
-        if (!isNonEmptyString(mi && mi.description)) errors.push({ field: `${base}::mitigation_items[${mii}].description`, message: 'Deskripsi mitigasi wajib diisi' });
-      });
-      if (!hasAfter) errors.push({ field: `${base}::after`, message: 'Risk After Mitigation belum lengkap' });
+      if (requireTreatment) {
+        if (!mits.length) errors.push({ field: `${base}::mitigation_items`, message: 'Risk Treatment wajib memiliki minimal 1 item mitigasi' });
+      }
+      if (requireAfter && !hasAfter) errors.push({ field: `${base}::after`, message: 'Risk After Mitigation belum lengkap' });
     });
   });
 
   if (errors.length) throw ApiError.badRequest('Risk Register belum lengkap', errors);
+};
+
+const assertApprovalComplete = async (id) => {
+  const nested = await repo.findNested(id);
+  const errors = [];
+
+  nested.forEach((cat) => {
+    (cat.events || []).forEach((ev) => {
+      const base = `categories[${cat.category_id}]::events::${ev.name}`;
+      const mits = parseMitigationItems(ev.mitigation_items).filter((mi) => isNonEmptyString(mi && mi.description));
+      if (!mits.length) {
+        errors.push({
+          field: `${base}::mitigation_items`,
+          message: `Risk Treatment pada event "${ev.name}" wajib diisi sebelum approval Risk Owner`,
+        });
+      }
+      if (ev.after_score === null || ev.after_score === undefined) {
+        errors.push({
+          field: `${base}::after`,
+          message: `Risk After Mitigation pada event "${ev.name}" wajib diisi sebelum approval Risk Owner`,
+        });
+      }
+    });
+  });
+
+  if (errors.length) {
+    throw ApiError.badRequest('Risk Treatment dan Risk After Mitigation wajib diisi sebelum approval Risk Owner', errors);
+  }
 };
 
 const createRegister = async (payload, req) => {
@@ -1015,6 +1044,7 @@ module.exports = {
   applyFinalAssessments,
   resolveMrFinalStatus,
   assertFollowUpStatusesComplete,
+  assertApprovalComplete,
   archiveFollowUps,
   loadLevels,
   levelOf,

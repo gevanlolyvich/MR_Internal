@@ -1,6 +1,7 @@
 const ExcelJS = require('exceljs');
 const { query } = require('../../db/pool');
 const repo = require('../risk-registers/riskRegister.repository');
+const { getEventDetails } = require('../dashboard/dashboard.service');
 const { getLevelByScore } = require('../../utils/riskLevel');
 const { STATUS_LABEL, FOLLOW_UP_STATUS_LABEL } = require('../../config/status');
 const ApiError = require('../../utils/ApiError');
@@ -360,4 +361,190 @@ const exportRiskRegister = async (filters) => {
   return buffer;
 };
 
-module.exports = { exportRiskRegister, flattenRows };
+const DETAIL_COLUMNS = {
+  inherent: [
+    { title: 'Risk Category', width: 20, key: 'category' },
+    { title: 'Kode Risk Event', width: 18, key: 'event_code' },
+    { title: 'Risk Event', width: 30, key: 'event' },
+    { title: 'Risk Cause', width: 34, key: 'cause' },
+    { title: 'Inherent Likelihood', width: 12, key: 'inh_l' },
+    { title: 'Inherent Impact', width: 12, key: 'inh_i' },
+    { title: 'Inherent Score', width: 12, key: 'inh_score' },
+    { title: 'Inherent Risk Level', width: 16, key: 'inh_level' },
+    { title: 'Existing Control', width: 14, key: 'control_present' },
+    { title: 'Control Adequacy', width: 18, key: 'control_adequacy' },
+    { title: 'Control Implementation', width: 16, key: 'control_pct' },
+    { title: 'Residual Likelihood', width: 12, key: 'res_l' },
+    { title: 'Residual Impact', width: 12, key: 'res_i' },
+    { title: 'Residual Score', width: 12, key: 'res_score' },
+    { title: 'Residual Risk Level', width: 16, key: 'res_level' },
+    { title: 'Risk Register', width: 16, key: 'risk_code' },
+  ],
+  after: [
+    { title: 'Risk Category', width: 20, key: 'category' },
+    { title: 'Kode Risk Event', width: 18, key: 'event_code' },
+    { title: 'Risk Event', width: 30, key: 'event' },
+    { title: 'Risk Cause', width: 34, key: 'cause' },
+    { title: 'Risk Treatment', width: 40, key: 'treatment' },
+    { title: 'After Mitigation Likelihood', width: 14, key: 'aft_l' },
+    { title: 'After Mitigation Impact', width: 14, key: 'aft_i' },
+    { title: 'After Mitigation Score', width: 14, key: 'aft_score' },
+    { title: 'After Mitigation Level', width: 18, key: 'aft_level' },
+    { title: 'Risk Register', width: 16, key: 'risk_code' },
+  ],
+};
+
+const controlPresentLabel = (value) => {
+  if (value === 'ADA') return 'Ada';
+  if (value === 'TIDAK_ADA') return 'Tidak Ada';
+  return '-';
+};
+
+const controlAdequacyLabel = (value) => {
+  if (value === 'MEMADAI') return 'Memadai';
+  if (value === 'BELUM_MEMADAI') return 'Belum Memadai';
+  return '-';
+};
+
+/**
+ * Export Excel untuk tabel drill-down Dashboard "Inherent vs After Mitigation".
+ * @param {object} user - req.user (untuk scope)
+ * @param {{mode:'inherent'|'after', level:string}} filters
+ */
+const exportEventDetails = async (user, { mode, level }) => {
+  const result = await getEventDetails(user, { mode, level });
+  const isInherent = mode === 'inherent';
+  const columns = DETAIL_COLUMNS[mode];
+  const sheetName = isInherent ? 'Detail Inherent Risk' : 'Detail After Mitigation';
+
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'JXB Risk Management System';
+  workbook.created = new Date();
+  const ws = workbook.addWorksheet(sheetName, {
+    views: [{ state: 'frozen', xSplit: 1, ySplit: 1 }],
+  });
+  ws.columns = columns.map((c) => ({ key: c.key, width: c.width }));
+
+  const lastCol = columns.length;
+  const headerRow = ws.getRow(1);
+  columns.forEach((c, i) => {
+    const cell = headerRow.getCell(i + 1);
+    cell.value = c.title;
+    cell.font = { bold: true, size: 10, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_BLUE } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    cell.border = {
+      top: { style: 'thin' },
+      left: { style: 'thin' },
+      bottom: { style: 'thin' },
+      right: { style: 'thin' },
+    };
+  });
+  headerRow.height = 34;
+
+  const border = {
+    top: { style: 'thin' },
+    left: { style: 'thin' },
+    bottom: { style: 'thin' },
+    right: { style: 'thin' },
+  };
+  const centerKeys = [
+    'inh_l', 'inh_i', 'inh_score', 'inh_level',
+    'control_present', 'control_adequacy', 'control_pct',
+    'res_l', 'res_i', 'res_score', 'res_level',
+    'aft_l', 'aft_i', 'aft_score', 'aft_level',
+  ];
+  const wrapKeys = ['category', 'event', 'cause', 'treatment'];
+
+  result.data.forEach((item, idx) => {
+    const values = isInherent
+      ? {
+          category: item.category_name,
+          event_code: item.event_code,
+          event: item.event_name,
+          cause: item.causes.join('\n') || '-',
+          inh_l: item.inherent.likelihood,
+          inh_i: item.inherent.impact,
+          inh_score: item.inherent.score,
+          inh_level: item.inherent.level,
+          control_present: controlPresentLabel(item.control.present),
+          control_adequacy: controlAdequacyLabel(item.control.adequacy),
+          control_pct:
+            item.control.implementation === null || item.control.implementation === undefined
+              ? '-'
+              : `${item.control.implementation}%`,
+          res_l: item.residual.likelihood,
+          res_i: item.residual.impact,
+          res_score: item.residual.score,
+          res_level: item.residual.level,
+          risk_code: item.risk_code,
+        }
+      : {
+          category: item.category_name,
+          event_code: item.event_code,
+          event: item.event_name,
+          cause: item.causes.join('\n') || '-',
+          treatment: item.risk_treatment.join('\n') || '-',
+          aft_l: item.after?.likelihood ?? null,
+          aft_i: item.after?.impact ?? null,
+          aft_score: item.after?.score ?? null,
+          aft_level: item.after?.level ?? '-',
+          risk_code: item.risk_code,
+        };
+
+    const row = ws.getRow(idx + 2);
+    let maxLines = 1;
+
+    columns.forEach((c, i) => {
+      const cell = row.getCell(i + 1);
+      const value = values[c.key];
+      if (['inh_score', 'res_score', 'aft_score'].includes(c.key) && value !== null && value !== undefined) {
+        cell.numFmt = '0';
+      }
+      cell.value = value === null || value === undefined || value === '' ? '-' : value;
+      cell.font = { size: 10 };
+      cell.border = border;
+      cell.alignment = {
+        horizontal: centerKeys.includes(c.key) ? 'center' : 'left',
+        vertical: 'middle',
+        wrapText: wrapKeys.includes(c.key),
+      };
+
+      if (typeof cell.value === 'string' && cell.alignment.wrapText) {
+        const charsPerLine = Math.max(12, (c.width || 15) - 2);
+        const lines = cell.value
+          .split('\n')
+          .reduce((sum, part) => sum + Math.max(1, Math.ceil(part.length / charsPerLine)), 0);
+        maxLines = Math.max(maxLines, lines);
+      }
+    });
+
+    row.height = Math.min(120, Math.max(24, maxLines * 14 + 6));
+
+    (isInherent ? ['inh_level', 'res_level'] : ['aft_level']).forEach((key) => {
+      const col = columns.findIndex((c) => c.key === key) + 1;
+      const cell = row.getCell(col);
+      const color = LEVEL_COLORS[cell.value];
+      if (color) {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: color } };
+        cell.font = { size: 10, bold: true };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      }
+    });
+  });
+
+  ws.autoFilter = {
+    from: { row: 1, column: 1 },
+    to: { row: result.data.length ? result.data.length + 1 : 1, column: lastCol },
+  };
+
+  if (!result.data.length) {
+    ws.getRow(2).getCell(1).value = 'Tidak ada data untuk level yang dipilih';
+    ws.getRow(2).getCell(1).font = { italic: true };
+  }
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  return { buffer, mode, level, total: result.total };
+};
+
+module.exports = { exportRiskRegister, exportEventDetails, flattenRows };

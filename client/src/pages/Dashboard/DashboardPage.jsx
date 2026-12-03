@@ -1,46 +1,428 @@
 import { useEffect, useState } from 'react';
+import clsx from 'clsx';
 import {
-  BarChart,
+  Area,
+  AreaChart,
   Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-  LineChart,
-  Line,
-  CartesianGrid,
 } from 'recharts';
 import api from '../../api/client';
 import { Card, PageHeader, Spinner, EmptyState } from '../../components/ui/Common';
 import { useAuth } from '../../contexts/AuthContext';
-import { STATUS_LABEL, RISK_LEVEL_COLORS } from '../../constants';
+import { useToast } from '../../contexts/ToastContext';
+import { RISK_LEVEL_COLORS } from '../../constants';
 
-const CARDS = [
-  { key: 'total_risk', label: 'Total Risk', color: 'bg-primary-700' },
-  { key: 'active_risk', label: 'Active Risk', color: 'bg-jxb-green' },
-  { key: 'waiting_mr_instruction', label: 'Instruksi MR', color: 'bg-violet-500' },
-  { key: 'waiting_officer_followup', label: 'Realisasi Officer', color: 'bg-cyan-500' },
-  { key: 'waiting_owner', label: 'Verifikasi Owner', color: 'bg-amber-500' },
-  { key: 'waiting_mr', label: 'Penilaian MR', color: 'bg-primary-500' },
-  { key: 'rejected_risk', label: 'Rejected Risk', color: 'bg-jxb-red' },
-  { key: 'extreme_risk', label: 'Extreme Risk', color: 'bg-jxb-red' },
-  { key: 'high_risk', label: 'High Risk', color: 'bg-jxb-orange' },
-  { key: 'moderate_risk', label: 'Moderate Risk', color: 'bg-jxb-yellow' },
-  { key: 'low_risk', label: 'Low Risk', color: 'bg-jxb-green' },
+const TOOLTIP_STYLE = {
+  borderRadius: 12,
+  border: '1px solid #e2e8f0',
+  boxShadow: '0 16px 32px -20px rgb(15 23 42 / 0.35)',
+  fontSize: 12,
+};
+
+const ICON_PATHS = {
+  layers: 'M4 7h16M4 12h16M4 17h10',
+  check: 'M5 13l4 4L19 7',
+  alert: 'M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z',
+  draft: 'M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4 9.5-9.5z',
+  shield: 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z',
+  clock: 'M12 8v4l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
+  user: 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM19 8v6M22 11h-6',
+  spark: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z',
+};
+
+function Icon({ name, className = 'h-5 w-5' }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d={ICON_PATHS[name] || ICON_PATHS.layers}
+      />
+    </svg>
+  );
+}
+
+const KPI_CARDS = [
+  {
+    key: 'total_risk',
+    label: 'Total Risk',
+    description: 'Seluruh register risiko',
+    icon: 'layers',
+    bg: 'bg-primary-50',
+    text: 'text-primary-700',
+    bar: 'bg-primary-600',
+  },
+  {
+    key: 'active_risk',
+    label: 'Active Risk',
+    description: 'Register sudah disetujui',
+    icon: 'check',
+    bg: 'bg-emerald-50',
+    text: 'text-emerald-700',
+    bar: 'bg-emerald-500',
+  },
+  {
+    key: 'rejected_risk',
+    label: 'Rejected Risk',
+    description: 'Dikembalikan owner / MR',
+    icon: 'alert',
+    bg: 'bg-rose-50',
+    text: 'text-rose-700',
+    bar: 'bg-rose-500',
+  },
+  {
+    key: 'draft_risk',
+    label: 'Draft',
+    description: 'Belum diajukan',
+    icon: 'draft',
+    bg: 'bg-slate-100',
+    text: 'text-slate-600',
+    bar: 'bg-slate-400',
+  },
+  {
+    key: 'within_tolerance',
+    label: 'Within Tolerance',
+    description: 'Skor setelah mitigasi aman',
+    icon: 'shield',
+    bg: 'bg-teal-50',
+    text: 'text-teal-700',
+    bar: 'bg-teal-500',
+  },
+  {
+    key: 'exceeds_tolerance',
+    label: 'Exceeds Tolerance',
+    description: 'Skor setelah mitigasi melebihi batas',
+    icon: 'alert',
+    bg: 'bg-orange-50',
+    text: 'text-orange-700',
+    bar: 'bg-orange-500',
+  },
 ];
 
-function ChartCard({ title, children, empty }) {
+const WORKFLOW_CARDS = [
+  {
+    key: 'waiting_owner',
+    label: 'Verifikasi Owner',
+    description: 'Menunggu approval Risk Owner',
+    icon: 'user',
+    bg: 'bg-amber-50',
+    text: 'text-amber-700',
+    bar: 'bg-amber-500',
+  },
+  {
+    key: 'waiting_mr_instruction',
+    label: 'Instruksi MR',
+    description: 'Owner approved, menunggu instruksi',
+    icon: 'spark',
+    bg: 'bg-violet-50',
+    text: 'text-violet-700',
+    bar: 'bg-violet-500',
+  },
+  {
+    key: 'waiting_officer_followup',
+    label: 'Realisasi Officer',
+    description: 'Realisasi dan bukti tindak lanjut',
+    icon: 'clock',
+    bg: 'bg-cyan-50',
+    text: 'text-cyan-700',
+    bar: 'bg-cyan-500',
+  },
+  {
+    key: 'waiting_mr',
+    label: 'Penilaian MR',
+    description: 'Menunggu penilaian hasil mitigasi',
+    icon: 'shield',
+    bg: 'bg-primary-50',
+    text: 'text-primary-700',
+    bar: 'bg-primary-600',
+  },
+];
+
+function ChartCard({ title, description, empty, className = '', children }) {
   return (
-    <Card className="p-4">
-      <h3 className="mb-3 text-sm font-semibold text-slate-700">{title}</h3>
+    <Card className={clsx('overflow-hidden', className)}>
+      <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
+          {description && <p className="mt-0.5 text-xs text-slate-400">{description}</p>}
+        </div>
+        <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-primary-500" />
+      </div>
       {empty ? (
-        <EmptyState title="Belum ada data" />
+        <div className="px-4">
+          <EmptyState title="Belum ada data" />
+        </div>
       ) : (
-        <div className="h-64">{children}</div>
+        <div className="h-72 px-3 pb-3 pt-4">{children}</div>
+      )}
+    </Card>
+  );
+}
+
+function LevelDonut({ title, data, centerValue, activeLevel, onSelect }) {
+  const total = data.reduce((sum, entry) => sum + (Number(entry.value) || 0), 0);
+  const hasData = total > 0;
+  const selectable = typeof onSelect === 'function';
+
+  return (
+    <div className="flex min-w-0 flex-col items-center">
+      <p className="text-xs font-semibold text-slate-700">{title}</p>
+      {hasData ? (
+        <>
+          <div className="relative h-36 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={data}
+                  dataKey="value"
+                  nameKey="label"
+                  innerRadius={38}
+                  outerRadius={62}
+                  paddingAngle={3}
+                  cornerRadius={6}
+                  stroke="#fff"
+                  strokeWidth={2}
+                >
+                  {data.map((entry) => {
+                    const clickable = selectable && Number(entry.value) > 0;
+                    return (
+                      <Cell
+                        key={entry.label}
+                        fill={RISK_LEVEL_COLORS[entry.label] || entry.color || '#94a3b8'}
+                        fillOpacity={activeLevel && activeLevel !== entry.label ? 0.3 : 1}
+                        style={{ cursor: clickable ? 'pointer' : 'default' }}
+                        onClick={clickable ? () => onSelect(entry.label) : undefined}
+                      />
+                    );
+                  })}
+                </Pie>
+                <Tooltip contentStyle={TOOLTIP_STYLE} />
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-2xl font-bold text-slate-800">{centerValue}%</span>
+              <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Risiko</span>
+            </div>
+          </div>
+          <ul className="mt-1 w-full space-y-1">
+            {data.map((entry) => {
+              const clickable = selectable && Number(entry.value) > 0;
+              return (
+                <li key={entry.label}>
+                  <button
+                    type="button"
+                    disabled={!clickable}
+                    onClick={() => clickable && onSelect(entry.label)}
+                    className={clsx(
+                      'flex w-full items-center justify-between gap-2 rounded px-1 py-0.5 text-left text-[11px] transition',
+                      clickable ? 'hover:bg-slate-100' : 'cursor-default',
+                      activeLevel === entry.label && 'bg-slate-100 ring-1 ring-slate-300'
+                    )}
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5 text-slate-500">
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: RISK_LEVEL_COLORS[entry.label] || entry.color || '#94a3b8' }}
+                      />
+                      <span className="truncate">{entry.label}</span>
+                    </span>
+                    <span className="font-semibold text-slate-600">{entry.value}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : (
+        <div className="flex h-52 w-full items-center justify-center text-center text-xs text-slate-400">
+          Belum ada data level
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LevelPill({ level }) {
+  const color = RISK_LEVEL_COLORS[level] || '#94a3b8';
+  return (
+    <span
+      className="inline-flex w-fit rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
+      style={{ backgroundColor: color }}
+    >
+      {level}
+    </span>
+  );
+}
+
+function ScoreCell({ likelihood, impact, score, level }) {
+  if (score === null || score === undefined) return <span className="text-xs text-slate-400">-</span>;
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="text-xs text-slate-500">
+        {likelihood} × {impact} = <b className="text-slate-700">{score}</b>
+      </span>
+      <LevelPill level={level} />
+    </div>
+  );
+}
+
+function EventNameCell({ eventCode, eventName }) {
+  return (
+    <div className="space-y-0.5">
+      <p className="text-[11px] font-semibold text-primary-700">{eventCode || '-'}</p>
+      <p className="text-xs font-medium leading-snug text-slate-700">{eventName}</p>
+    </div>
+  );
+}
+
+function TextList({ items, empty = '-' }) {
+  if (!items || !items.length) return <span className="text-xs text-slate-400">{empty}</span>;
+  return (
+    <ul className="space-y-0.5 text-xs text-slate-600">
+      {items.map((text, i) => (
+        <li key={`${text}-${i}`} className="flex gap-1.5">
+          <span className="mt-1 h-1 w-1 shrink-0 rounded-full bg-slate-400" />
+          <span>{text}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function EventDetailTable({ detail, state, onClose }) {
+  const toast = useToast();
+  const isInherent = detail.mode === 'inherent';
+  const [exporting, setExporting] = useState(false);
+
+  const handleExport = async () => {
+    try {
+      setExporting(true);
+      const res = await api.get('/export/event-details', {
+        params: { mode: detail.mode, level: detail.level },
+        responseType: 'blob',
+      });
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${isInherent ? 'Detail-Inherent-Risk' : 'Detail-After-Mitigation'}-${detail.level}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      toast?.success('Export detail berhasil diunduh');
+    } catch (err) {
+      toast?.error('Gagal export detail risk event');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <Card className="overflow-hidden xl:col-span-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-800">
+            Detail {isInherent ? 'Inherent Risk' : 'After Mitigation'} — {detail.level}
+          </h3>
+          <p className="mt-0.5 text-xs text-slate-400">
+            {state.total} risk event {isInherent ? 'belum after mitigation' : 'sudah after mitigation'} pada level {detail.level}.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="btn-primary btn-sm"
+            onClick={handleExport}
+            disabled={exporting || state.loading || !state.rows.length}
+          >
+            {exporting ? 'Mengexport...' : 'Export Excel'}
+          </button>
+          <button type="button" className="btn-secondary btn-sm" onClick={onClose}>
+            Tutup
+          </button>
+        </div>
+      </div>
+      {state.loading ? (
+        <div className="p-5">
+          <Spinner />
+        </div>
+      ) : state.error ? (
+        <div className="p-5 text-xs text-rose-600">{state.error}</div>
+      ) : !state.rows.length ? (
+        <div className="p-5">
+          <EmptyState title="Tidak ada risk event" description={`Tidak ada event pada level ${detail.level}.`} />
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="table-base min-w-[960px]">
+            <thead>
+              <tr>
+                <th>Risk Category</th>
+                <th>Kode Risk Event</th>
+                <th>Risk Cause</th>
+                {isInherent ? (
+                  <>
+                    <th>Inherent Risk</th>
+                    <th>Existing Control</th>
+                    <th>Residual Risk</th>
+                  </>
+                ) : (
+                  <>
+                    <th>Risk Treatment</th>
+                    <th>Risk After Mitigasi</th>
+                  </>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {state.rows.map((row) => (
+                <tr key={row.event_code + row.event_name + row.register_id}>
+                  <td className="align-top text-xs text-slate-600">{row.category_name}</td>
+                  <td className="align-top">
+                    <EventNameCell eventCode={row.event_code} eventName={row.event_name} />
+                  </td>
+                  <td className="align-top">
+                    <TextList items={row.causes} />
+                  </td>
+                  {isInherent ? (
+                    <>
+                      <td className="align-top">
+                        <ScoreCell {...row.inherent} />
+                      </td>
+                      <td className="align-top text-xs text-slate-600">
+                        <p className="font-medium text-slate-700">
+                          {row.control.present === 'ADA' ? 'Ada' : 'Tidak Ada'}
+                        </p>
+                        <p>{row.control.adequacy === 'MEMADAI' ? 'Memadai' : 'Belum Memadai'}</p>
+                        <p className="text-slate-400">Dijalankan {row.control.implementation ?? 0}%</p>
+                      </td>
+                      <td className="align-top">
+                        <ScoreCell {...row.residual} />
+                      </td>
+                    </>
+                  ) : (
+                    <>
+                      <td className="align-top">
+                        <TextList items={row.risk_treatment} />
+                      </td>
+                      <td className="align-top">
+                        <ScoreCell {...(row.after || {})} />
+                      </td>
+                    </>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Card>
   );
@@ -50,6 +432,8 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [detail, setDetail] = useState(null);
+  const [detailState, setDetailState] = useState({ loading: false, rows: [], total: 0, error: null });
 
   useEffect(() => {
     api
@@ -58,113 +442,223 @@ export default function DashboardPage() {
       .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    if (!detail) {
+      setDetailState({ loading: false, rows: [], total: 0, error: null });
+      return undefined;
+    }
+    let cancelled = false;
+    setDetailState({ loading: true, rows: [], total: 0, error: null });
+    api
+      .get('/dashboard/events', { params: { mode: detail.mode, level: detail.level } })
+      .then((res) => {
+        if (cancelled) return;
+        const d = res.data.data || { data: [], total: 0 };
+        setDetailState({ loading: false, rows: d.data || [], total: d.total || 0, error: null });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setDetailState({ loading: false, rows: [], total: 0, error: 'Gagal memuat detail risk event.' });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [detail]);
+
+  const selectLevel = (mode, level) => {
+    setDetail((cur) => (cur && cur.mode === mode && cur.level === level ? null : { mode, level }));
+  };
+
   if (loading) return <Spinner />;
   if (!data) return <EmptyState title="Gagal memuat dashboard" />;
 
   const c = data.cards;
   const ch = data.charts;
+  const totalRisk = Number(c.total_risk) || 0;
+  const progress = data.mitigation_progress || { after_pct: 0, inherent_pct: 100 };
+  const afterPct = Math.min(100, Math.max(0, Number(progress.after_pct) || 0));
+  const inherentPct = Math.min(100, Math.max(0, Number(progress.inherent_pct ?? 100 - afterPct)));
+  const inherentLevelEvents = ch.by_level_inherent_events || [];
+  const afterLevelEvents = ch.by_level_after_events || [];
+  const today = new Date().toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
 
   return (
-    <div>
+    <div className="space-y-6">
       <PageHeader
-        title="Dashboard"
+        title="Dashboard Risiko"
         subtitle={`Ringkasan risiko${user?.branch_name ? ` — ${user.branch_name}` : ''}`}
+        actions={
+          <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-500 shadow-sm">
+            {today}
+          </span>
+        }
       />
 
-      <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-        {CARDS.map((card) => (
-          <div key={card.key} className="card overflow-hidden">
-            <div className={`h-1.5 ${card.color}`} />
-            <div className="px-4 py-3">
-              <p className="text-2xl font-bold text-slate-800">{c[card.key] ?? 0}</p>
-              <p className="mt-0.5 text-xs font-medium text-slate-500">{card.label}</p>
+      <section>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          {KPI_CARDS.map((card) => (
+            <div
+              key={card.key}
+              className="relative overflow-hidden rounded-xl border border-slate-200 bg-white p-4 shadow-card transition duration-200 hover:-translate-y-0.5 hover:shadow-lg"
+            >
+              <span className={`absolute inset-x-0 top-0 h-1 ${card.bar}`} />
+              <div className={`mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg ${card.bg} ${card.text}`}>
+                <Icon name={card.icon} />
+              </div>
+              <p className="text-2xl font-bold tracking-tight text-slate-800">{c[card.key] ?? 0}</p>
+              <p className="mt-0.5 text-xs font-semibold text-slate-600">{card.label}</p>
+              <p className="mt-1 text-[11px] leading-snug text-slate-400">{card.description}</p>
             </div>
-          </div>
-        ))}
-        <div className="card overflow-hidden">
-          <div className="h-1.5 bg-slate-400" />
-          <div className="px-4 py-3">
-            <p className="text-2xl font-bold text-slate-800">{c.within_tolerance ?? 0}</p>
-            <p className="mt-0.5 text-xs font-medium text-slate-500">Within Risk Tolerance</p>
-          </div>
+          ))}
         </div>
-        <div className="card overflow-hidden">
-          <div className="h-1.5 bg-jxb-red" />
-          <div className="px-4 py-3">
-            <p className="text-2xl font-bold text-slate-800">{c.exceeds_tolerance ?? 0}</p>
-            <p className="mt-0.5 text-xs font-medium text-slate-500">Exceeds Risk Tolerance</p>
+      </section>
+
+      <section>
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-slate-800">Status Tindak Lanjut</h2>
+            <p className="mt-0.5 text-xs text-slate-500">Posisi register berdasarkan tahapan workflow.</p>
           </div>
+          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-500">
+            {totalRisk} total register
+          </span>
         </div>
-      </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {WORKFLOW_CARDS.map((card) => (
+            <div
+              key={card.key}
+              className="relative overflow-hidden rounded-xl border border-slate-200 bg-white p-4 shadow-card transition duration-200 hover:-translate-y-0.5 hover:shadow-lg"
+            >
+              <span className={`absolute inset-y-0 left-0 w-1 ${card.bar}`} />
+              <div className="flex items-start justify-between gap-3">
+                <span className={`flex h-10 w-10 items-center justify-center rounded-lg ${card.bg} ${card.text}`}>
+                  <Icon name={card.icon} />
+                </span>
+                <p className="text-2xl font-bold tracking-tight text-slate-800">{c[card.key] ?? 0}</p>
+              </div>
+              <p className="mt-3 text-sm font-semibold text-slate-700">{card.label}</p>
+              <p className="mt-0.5 text-[11px] leading-snug text-slate-400">{card.description}</p>
+            </div>
+          ))}
+        </div>
+      </section>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <ChartCard title="Risk by Category" empty={!ch.by_category.length}>
-          <ResponsiveContainer>
-            <BarChart data={ch.by_category} layout="vertical" margin={{ left: 20, right: 16 }}>
-              <XAxis type="number" allowDecimals={false} />
-              <YAxis type="category" dataKey="label" width={130} tick={{ fontSize: 11 }} />
-              <Tooltip />
-              <Bar dataKey="value" fill="#1d4ed8" radius={[0, 4, 4, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </ChartCard>
+      <section>
+        <div className="mb-3">
+          <h2 className="text-sm font-bold text-slate-800">Analitik Risiko</h2>
+          <p className="mt-0.5 text-xs text-slate-500">Distribusi risiko berdasarkan kategori, branch, level, status, dan tahun.</p>
+        </div>
 
-        <ChartCard title="Risk by Branch" empty={!ch.by_branch.length}>
-          <ResponsiveContainer>
-            <BarChart data={ch.by_branch} margin={{ left: -20, right: 16 }}>
-              <XAxis dataKey="label" tick={{ fontSize: 9 }} interval={0} angle={-30} textAnchor="end" height={70} />
-              <YAxis allowDecimals={false} />
-              <Tooltip />
-              <Bar dataKey="value" fill="#2563eb" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </ChartCard>
+        <div className="grid gap-4 xl:grid-cols-2">
+          <ChartCard title="Risk by Category" description="Jumlah register per kategori risiko" empty={!ch.by_category.length}>
+            <ResponsiveContainer>
+              <BarChart data={ch.by_category} layout="vertical" margin={{ left: 8, right: 24 }}>
+                <defs>
+                  <linearGradient id="categoryBar" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor="#60a5fa" />
+                    <stop offset="100%" stopColor="#1d4ed8" />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid horizontal={false} stroke="#e2e8f0" strokeDasharray="4 4" />
+                <XAxis type="number" allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b' }} />
+                <YAxis
+                  type="category"
+                  dataKey="label"
+                  width={130}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 11, fill: '#475569' }}
+                />
+                <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ fill: '#f8fafc' }} />
+                <Bar dataKey="value" fill="url(#categoryBar)" radius={[0, 8, 8, 0]} barSize={18} />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartCard>
 
-        <ChartCard title="Risk by Level (After Mitigation)" empty={!ch.by_level.length}>
-          <ResponsiveContainer>
-            <PieChart>
-              <Pie data={ch.by_level} dataKey="value" nameKey="label" innerRadius={55} outerRadius={90} paddingAngle={2}>
-                {ch.by_level.map((entry) => (
-                  <Cell key={entry.label} fill={RISK_LEVEL_COLORS[entry.label] || entry.color || '#94a3b8'} />
-                ))}
-              </Pie>
-              <Legend />
-              <Tooltip />
-            </PieChart>
-          </ResponsiveContainer>
-        </ChartCard>
+          <ChartCard title="Risk by Branch" description="Jumlah register per branch" empty={!ch.by_branch.length}>
+            <ResponsiveContainer>
+              <BarChart data={ch.by_branch} margin={{ left: -16, right: 16 }}>
+                <defs>
+                  <linearGradient id="branchBar" x1="0" y1="1" x2="0" y2="0">
+                    <stop offset="0%" stopColor="#93c5fd" />
+                    <stop offset="100%" stopColor="#2563eb" />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid vertical={false} stroke="#e2e8f0" strokeDasharray="4 4" />
+                <XAxis
+                  dataKey="label"
+                  interval={0}
+                  angle={-25}
+                  textAnchor="end"
+                  height={72}
+                  tick={{ fontSize: 10, fill: '#64748b' }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b' }} />
+                <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ fill: '#f8fafc' }} />
+                <Bar dataKey="value" fill="url(#branchBar)" radius={[8, 8, 0, 0]} barSize={28} />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartCard>
 
-        <ChartCard title="Risk by Status" empty={!ch.by_status.length}>
-          <ResponsiveContainer>
-            <PieChart>
-              <Pie data={ch.by_status} dataKey="value" nameKey="label" outerRadius={95}>
-                {ch.by_status.map((entry, i) => (
-                  <Cell
-                    key={entry.label}
-                    fill={['#1d4ed8', '#eab308', '#dc2626', '#2563eb', '#ef4444', '#22c55e', '#64748b'][i % 7]}
-                  />
-                ))}
-              </Pie>
-              <Legend
-                formatter={(value) => STATUS_LABEL[value] || value}
+          <ChartCard
+            title="Inherent vs After Mitigation"
+            description="Cincin: distribusi level per event · Tengah: % event sudah/belum after mitigation"
+            className="xl:col-span-2"
+            empty={false}
+          >
+            <div className="grid h-full grid-cols-2 gap-3 px-1 pb-1 pt-1">
+              <LevelDonut
+                title="Inherent"
+                data={inherentLevelEvents}
+                centerValue={inherentPct}
+                activeLevel={detail && detail.mode === 'inherent' ? detail.level : null}
+                onSelect={(level) => selectLevel('inherent', level)}
               />
-              <Tooltip formatter={(v, n) => [v, STATUS_LABEL[n] || n]} />
-            </PieChart>
-          </ResponsiveContainer>
-        </ChartCard>
+              <LevelDonut
+                title="After Mitigation"
+                data={afterLevelEvents}
+                centerValue={afterPct}
+                activeLevel={detail && detail.mode === 'after' ? detail.level : null}
+                onSelect={(level) => selectLevel('after', level)}
+              />
+            </div>
+          </ChartCard>
 
-        <ChartCard title="Risk per Year" empty={!ch.by_year.length}>
-          <ResponsiveContainer>
-            <LineChart data={ch.by_year} margin={{ left: -20, right: 16 }}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-              <YAxis allowDecimals={false} />
-              <Tooltip />
-              <Line type="monotone" dataKey="value" stroke="#1d4ed8" strokeWidth={2.5} dot={{ r: 4 }} />
-            </LineChart>
-          </ResponsiveContainer>
-        </ChartCard>
-      </div>
+          {detail && <EventDetailTable detail={detail} state={detailState} onClose={() => setDetail(null)} />}
+
+          <ChartCard title="Risk per Year" description="Tren jumlah register per tahun" className="xl:col-span-2" empty={!ch.by_year.length}>
+            <ResponsiveContainer>
+              <AreaChart data={ch.by_year} margin={{ left: -16, right: 20, top: 8 }}>
+                <defs>
+                  <linearGradient id="yearArea" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.35} />
+                    <stop offset="100%" stopColor="#3b82f6" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid vertical={false} stroke="#e2e8f0" strokeDasharray="4 4" />
+                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b' }} />
+                <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b' }} />
+                <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ stroke: '#bfdbfe', strokeWidth: 2 }} />
+                <Area
+                  type="monotone"
+                  dataKey="value"
+                  stroke="#1d4ed8"
+                  strokeWidth={3}
+                  fill="url(#yearArea)"
+                  dot={{ r: 4, fill: '#1d4ed8', strokeWidth: 2, stroke: '#fff' }}
+                  activeDot={{ r: 6, fill: '#1d4ed8', strokeWidth: 2, stroke: '#fff' }}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </ChartCard>
+        </div>
+      </section>
     </div>
   );
 }

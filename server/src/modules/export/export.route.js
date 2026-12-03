@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const asyncHandler = require('../../utils/asyncHandler');
 const { authenticate, authorize } = require('../../middlewares/auth');
-const { exportRiskRegister } = require('./export.service');
+const { exportRiskRegister, exportEventDetails } = require('./export.service');
 const { audit } = require('../../middlewares/audit');
 
 router.get(
@@ -27,6 +27,33 @@ router.get(
     );
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.send(buffer);
+  })
+);
+
+router.get(
+  '/event-details',
+  authenticate,
+  authorize('dashboard:view'),
+  asyncHandler(async (req, res) => {
+    const { mode, level } = req.query;
+    const result = await exportEventDetails(req.user, { mode, level });
+    const label = result.mode === 'inherent' ? 'Detail-Inherent-Risk' : 'Detail-After-Mitigation';
+    const filename = `${label}-${result.level}-${Date.now()}.xlsx`;
+
+    audit({
+      req,
+      action: 'EXPORT_DASHBOARD_EVENT_DETAIL',
+      entity: 'risk_register_events',
+      entityId: null,
+      newValue: { mode, level, total: result.total },
+    });
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(result.buffer);
   })
 );
 

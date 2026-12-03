@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const asyncHandler = require('../../utils/asyncHandler');
 const { authenticate, authorize } = require('../../middlewares/auth');
-const { getDashboard } = require('./dashboard.service');
+const { getDashboard, getEventDetails } = require('./dashboard.service');
 
 router.get(
   '/',
@@ -9,6 +9,19 @@ router.get(
   authorize('dashboard:view'),
   asyncHandler(async (req, res) => {
     const data = await getDashboard(req.user);
+    res.json({ success: true, data });
+  })
+);
+
+router.get(
+  '/events',
+  authenticate,
+  authorize('dashboard:view'),
+  asyncHandler(async (req, res) => {
+    const data = await getEventDetails(req.user, {
+      mode: req.query.mode,
+      level: req.query.level,
+    });
     res.json({ success: true, data });
   })
 );

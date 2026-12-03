@@ -237,11 +237,10 @@ export default function RiskRegisterFormPage() {
           push(`${ep}.control.implementation`, 'Persentase 0-100');
         }
         if (!score(ev.residual.likelihood, ev.residual.impact)) push(`${ep}.residual.likelihood`, 'Residual Risk wajib diisi (1-5)');
-        if (!ev.mitigation_items.length) push(`${ep}.mitigation_items`, 'Minimal 1 item mitigasi wajib diisi');
-        ev.mitigation_items.forEach((mi, mii) => {
-          if (!String(mi.description || '').trim()) push(`${ep}.mitigation_items[${mii}].description`, 'Tindakan mitigasi tidak boleh kosong');
-        });
-        if (!score(ev.after.likelihood, ev.after.impact)) push(`${ep}.after.likelihood`, 'Risk After Mitigation wajib diisi (1-5)');
+        const hasAfterInput = ev.after.likelihood !== '' || ev.after.impact !== '';
+        if (hasAfterInput && !score(ev.after.likelihood, ev.after.impact)) {
+          push(`${ep}.after.likelihood`, 'Lengkapi Likelihood dan Impact Risk After Mitigation atau kosongkan keduanya');
+        }
       });
     });
     return errs;
@@ -269,18 +268,23 @@ export default function RiskRegisterFormPage() {
           implementation: Number(ev.control.implementation),
         },
         residual: { likelihood: Number(ev.residual.likelihood), impact: Number(ev.residual.impact) },
-        mitigation_items: ev.mitigation_items.map((mi, idx) => ({
-          id: mi.id,
-          description: mi.description,
-          instruction: mi.instruction || null,
-          realization: mi.realization || null,
-          mr_note: mi.mr_note || '',
-          order: idx + 1,
-          documents: mi.documents || [],
-          follow_up_status: mi.follow_up_status || null,
-          follow_up_history: mi.follow_up_history || [],
-        })),
-        after: { likelihood: Number(ev.after.likelihood), impact: Number(ev.after.impact) },
+        mitigation_items: ev.mitigation_items
+          .filter((mi) => String(mi.description || '').trim())
+          .map((mi, idx) => ({
+            id: mi.id,
+            description: mi.description,
+            instruction: mi.instruction || null,
+            realization: mi.realization || null,
+            mr_note: mi.mr_note || '',
+            order: idx + 1,
+            documents: mi.documents || [],
+            follow_up_status: mi.follow_up_status || null,
+            follow_up_history: mi.follow_up_history || [],
+          })),
+        after:
+          ev.after.likelihood !== '' && ev.after.impact !== ''
+            ? { likelihood: Number(ev.after.likelihood), impact: Number(ev.after.impact) }
+            : null,
       })),
     })),
   });
@@ -643,7 +647,7 @@ export default function RiskRegisterFormPage() {
               <p className="font-semibold text-slate-700">Alur approval:</p>
               <p className="mt-1 text-slate-600">Risk Officer → Simpan Draft → Submit dari daftar → Risk Owner → MR → APPROVED</p>
               <p className="mt-2 text-xs text-slate-500">
-                Simpan Draft memerlukan seluruh field wajib terisi. Setelah draft tersimpan, lakukan Submit dari daftar Risk Register.
+                Risk Treatment dan Risk After Mitigation boleh dikosongkan saat draft. Keduanya wajib lengkap sebelum approval Risk Owner.
               </p>
             </div>
           </div>
@@ -778,6 +782,9 @@ function EventAssessmentFields({ sec, ci, ei, ev, mutate, errFor, lOptions, iOpt
     return (
       <div className="space-y-2">
         <p className="text-sm font-semibold text-slate-700">Daftar Tindakan Mitigasi</p>
+        <p className="text-[11px] text-slate-400">
+          Opsional saat draft. Risk Treatment wajib diisi sebelum approval Risk Owner.
+        </p>
         {ev.mitigation_items.map((mi, mii) => (
           <div key={mi.key} className="rounded border border-slate-200 bg-white p-2">
             <div className="flex items-start gap-2">
@@ -825,7 +832,7 @@ function EventAssessmentFields({ sec, ci, ei, ev, mutate, errFor, lOptions, iOpt
 
   return (
     <div className="grid gap-3 md:grid-cols-3">
-      <Field label="Likelihood (1-5)" required error={errFor(`${ep}.${group}.likelihood`)}>
+      <Field label="Likelihood (1-5)" required={group !== 'after'} error={errFor(`${ep}.${group}.likelihood`)}>
         <select className="input" value={ev[group].likelihood} onChange={(e) => set((x) => { x[group].likelihood = e.target.value; })}>
           <option value="">- pilih -</option>
           {lOptions.map((o) => (
@@ -833,7 +840,7 @@ function EventAssessmentFields({ sec, ci, ei, ev, mutate, errFor, lOptions, iOpt
           ))}
         </select>
       </Field>
-      <Field label="Impact (1-5)" required error={errFor(`${ep}.${group}.impact`)}>
+      <Field label="Impact (1-5)" required={group !== 'after'} error={errFor(`${ep}.${group}.impact`)}>
         <select className="input" value={ev[group].impact} onChange={(e) => set((x) => { x[group].impact = e.target.value; })}>
           <option value="">- pilih -</option>
           {iOptions.map((o) => (
@@ -855,6 +862,11 @@ function EventAssessmentFields({ sec, ci, ei, ev, mutate, errFor, lOptions, iOpt
         </div>
         <p className="mt-1 text-[11px] text-slate-400">Score = Likelihood x Impact</p>
       </div>
+      {group === 'after' && (
+        <p className="text-[11px] text-slate-400 md:col-span-3">
+          Opsional saat draft. Wajib lengkap sebelum approval Risk Owner.
+        </p>
+      )}
     </div>
   );
 }
