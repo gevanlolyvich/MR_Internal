@@ -222,7 +222,7 @@ export default function RiskRegisterDetailPage() {
         WAITING_OWNER_APPROVAL: { title: 'Menunggu Approval Owner', desc: 'Risk Owner menyetujui atau mengembalikan register sebelum masuk ke tahap tindak lanjut.', actor: 'Risk Owner' },
         WAITING_MR_INSTRUCTION: { title: 'MR memberi instruksi tindak lanjut', desc: 'Buka menu Tindak Lanjut untuk mengisi instruksi dan keterangan MR per item mitigasi.', actor: 'MR' },
         WAITING_OFFICER_FOLLOWUP: { title: 'Officer mengisi tindak lanjut', desc: 'Buka menu Tindak Lanjut untuk menulis realisasi dan mengunggah bukti pendukung.', actor: 'Risk Officer' },
-        WAITING_MR_APPROVAL: { title: 'MR menilai hasil tindak lanjut', desc: 'Buka menu Tindak Lanjut untuk menilai setiap item; item belum sesuai dikembalikan ke Officer.', actor: 'MR' },
+        WAITING_MR_APPROVAL: { title: 'MR menilai hasil tindak lanjut', desc: 'Buka menu Tindak Lanjut untuk menilai setiap item; setelah dinilai, alur tindak lanjut selesai.', actor: 'MR' },
         APPROVED: { title: 'Selesai', desc: 'Risk Register telah disetujui MR.', actor: actorOf(mrApproval, 'MR') },
         ARCHIVED: { title: 'Diarsipkan', desc: 'Risk Register telah diarsipkan.', actor: actorOf(archiveApproval, 'MR') },
       }[data.status] || { title: data.status, desc: '', actor: '-' };

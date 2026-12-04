@@ -4,7 +4,7 @@ const path = require('path');
 const repo = require('./riskRegister.repository');
 const { UPLOAD_ROOT } = require('../uploads/upload.middleware');
 const ApiError = require('../../utils/ApiError');
-const { STATUS, EDITABLE_STATUS, FOLLOW_UP_STATUS, FOLLOW_UP_DONE, FOLLOW_UP_RETURN } = require('../../config/status');
+const { STATUS, EDITABLE_STATUS, FOLLOW_UP_STATUS, FOLLOW_UP_DONE } = require('../../config/status');
 const { calcScore, getLevelByScore } = require('../../utils/riskLevel');
 const { query, withTransaction } = require('../../db/pool');
 const { audit } = require('../../middlewares/audit');
@@ -921,24 +921,14 @@ const applyFinalAssessments = async (conn, id, assessments, actorId) => {
       if (!unchanged) throw ApiError.conflict('Penilaian MR pada item yang sudah sesuai tidak dapat diubah');
       return;
     }
-    const isReturn = FOLLOW_UP_RETURN.includes(s.status);
     found.item.follow_up_status = s.status;
     found.item.mr_note = note;
-    if (isReturn) {
-      pushFollowUpHistory(found.item, {
-        actorId,
-        actorRole: ROLES.MR,
-        action: 'MR_FINAL_RETURN',
-        reason: note,
-      });
-    } else {
-      pushFollowUpHistory(found.item, {
-        actorId,
-        actorRole: ROLES.MR,
-        action: 'MR_FINAL',
-        reason: note,
-      });
-    }
+    pushFollowUpHistory(found.item, {
+      actorId,
+      actorRole: ROLES.MR,
+      action: 'MR_FINAL',
+      reason: note,
+    });
     touched.set(found.event.id, found.items);
   });
   for (const [eventId, eventItems] of touched) {
@@ -946,19 +936,7 @@ const applyFinalAssessments = async (conn, id, assessments, actorId) => {
   }
 };
 
-const resolveMrFinalStatus = async (id, assessments) => {
-  if (assessments) {
-    const allDone = assessments.every((a) => a.status === FOLLOW_UP_DONE);
-    return allDone ? STATUS.APPROVED : STATUS.WAITING_OFFICER_FOLLOWUP;
-  }
-  const nested = await repo.findNested(id);
-  const allDone = nested.every((cat) =>
-    (cat.events || []).every((ev) =>
-      parseMitigationItems(ev.mitigation_items).every((it) => it.follow_up_status === FOLLOW_UP_DONE)
-    )
-  );
-  return allDone ? STATUS.APPROVED : STATUS.WAITING_OFFICER_FOLLOWUP;
-};
+const resolveMrFinalStatus = async () => STATUS.APPROVED;
 
 const setFollowUpStatuses = async (id, assessments, req) => {
   if (req.user.role !== ROLES.MR) throw ApiError.forbidden('Hanya MR yang dapat menilai tindak lanjut');

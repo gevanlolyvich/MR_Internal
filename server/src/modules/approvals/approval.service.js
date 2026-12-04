@@ -106,7 +106,6 @@ const approve = async (id, req) => {
   }
 
   const isFinal = newStatus === STATUS.APPROVED;
-  const isReturn = newStatus === STATUS.WAITING_OFFICER_FOLLOWUP;
 
   const updated = await withTransaction(async (conn) => {
     if (user.role === ROLES.MR && assessments) {
@@ -131,7 +130,7 @@ const approve = async (id, req) => {
     await updateMitigationRow(conn, id, header.current_version, {
       action,
       approval_status: newStatus,
-      rejection_reason: isReturn ? mrNotes : null,
+      rejection_reason: null,
     });
     return true;
   });
@@ -143,13 +142,6 @@ const approve = async (id, req) => {
       userIds: [header.risk_officer_id, header.risk_owner_id],
       title: 'Risk Register disetujui',
       message: `${header.risk_code} telah disetujui MR dan berstatus aktif.`,
-      riskRegisterId: id,
-    });
-  } else if (isReturn) {
-    await notify({
-      userIds: [header.risk_officer_id],
-      title: 'Tindak lanjut perlu diperbaiki',
-      message: `${header.risk_code} dikembalikan Officer. Bukti dan catatan sebelumnya tersimpan sebagai history.`,
       riskRegisterId: id,
     });
   } else {

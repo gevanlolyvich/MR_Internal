@@ -109,7 +109,7 @@ const STAGE_INFO = {
   },
   WAITING_MR_APPROVAL: {
     title: 'Nilai bukti dan catatan',
-    desc: 'Berikan status dan tanggapan per item. Item yang belum sesuai akan dikembalikan ke Officer.',
+    desc: 'Berikan status dan tanggapan per item. Setelah disimpan, alur tindak lanjut selesai.',
     actor: 'MR',
   },
   APPROVED: {
@@ -327,10 +327,7 @@ export default function FollowUpDetailPage() {
   const finishAssessments = () =>
     run(
       () => api.post(`/approvals/${id}/approve`, { assessments: assessmentsPayload() }),
-      (res) =>
-        res.data.data.status === STATUS.APPROVED
-          ? 'Penilaian selesai. Risk Register disetujui.'
-          : 'Penilaian terkirim. Register dikembalikan ke Officer.'
+      'Penilaian selesai. Alur tindak lanjut selesai.'
     );
 
   const uploadEvidence = async (itemId, files) => {

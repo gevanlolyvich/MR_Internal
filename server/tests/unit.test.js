@@ -97,7 +97,7 @@ describe('Status system (terpusat)', () => {
     expect(ALL_STATUS.length).toBe(9);
   });
 
-  test('Penilaian MR: SELESAI menutup item, sisanya dikembalikan ke Officer', () => {
+  test('Penilaian MR: status item Sesuai / Belum Sesuai / Belum Ditindaklanjuti', () => {
     expect(FOLLOW_UP_DONE).toBe('SELESAI');
     expect(FOLLOW_UP_RETURN).toEqual(['BELUM_MEMADAI', 'TIDAK_DAPAT_DITINDAKLANJUTI']);
   });
