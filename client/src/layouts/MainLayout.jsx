@@ -150,7 +150,7 @@ export default function MainLayout() {
         )}
       >
         <div className="flex h-16 items-center gap-2 border-b border-white/10 px-4">
-          <div className="flex h-9 w-9 items-center justify-center rounded bg-jxb-red text-sm font-black">JXB</div>
+          <img src="/img/logoJXB.jpg" alt="JXB" className="h-9 w-9 rounded object-cover" />
           <div>
             <p className="text-sm font-bold leading-tight">Risk Management</p>
             <p className="text-[11px] text-blue-200">Sistem Manajemen Risiko</p>

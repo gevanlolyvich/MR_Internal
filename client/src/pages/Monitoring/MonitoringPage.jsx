@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api, { parseError, downloadDocument } from '../../api/client';
-import { Card, PageHeader, Spinner, EmptyState, Field } from '../../components/ui/Common';
+import { Card, PageHeader, Spinner, EmptyState, Field, AutoRefreshBadge } from '../../components/ui/Common';
 import { useToast } from '../../contexts/ToastContext';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { STATUS, STATUS_LABEL, FOLLOW_UP_STATUS_LABEL, FOLLOW_UP_STATUS_OPTIONS } from '../../constants';
 
 const YEARS = Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i);
@@ -70,7 +71,9 @@ export default function MonitoringPage() {
   const [followUpStatus, setFollowUpStatus] = useState('');
   const [followUps, setFollowUps] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [lastUpdated, setLastUpdated] = useState(null);
   const [followUpsLoading, setFollowUpsLoading] = useState(false);
+  const followReqRef = useRef(0);
 
   useEffect(() => {
     api.get('/branches').then((r) => setBranches(r.data.data || [])).catch(() => {});
@@ -79,15 +82,16 @@ export default function MonitoringPage() {
 
   const clean = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== '' && v !== null));
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const res = await api.get('/monitoring/summary', { params: clean(filters) });
       setSummary(res.data.data || []);
+      setLastUpdated(Date.now());
     } catch (err) {
-      toast.error(parseError(err).message);
+      if (!silent) toast.error(parseError(err).message);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [filters, toast]);
 
@@ -95,35 +99,38 @@ export default function MonitoringPage() {
     load();
   }, [load]);
 
-  useEffect(() => {
+  const loadFollowUps = useCallback(async ({ silent = false } = {}) => {
     if (!activeStatus && !followUpStatus) {
       setFollowUps([]);
-      return undefined;
+      return;
     }
-    let cancelled = false;
-    setFollowUpsLoading(true);
-    api
-      .get('/monitoring/follow-ups', {
+    const reqId = ++followReqRef.current;
+    if (!silent) setFollowUpsLoading(true);
+    try {
+      const r = await api.get('/monitoring/follow-ups', {
         params: {
           ...clean(filters),
           ...(activeStatus ? { status: activeStatus } : {}),
         },
-      })
-      .then((r) => {
-        if (cancelled) return;
-        const items = r.data.items || [];
-        setFollowUps(followUpStatus ? items.filter((it) => it.follow_up_status === followUpStatus) : items);
-      })
-      .catch((err) => {
-        if (!cancelled) toast.error(parseError(err).message);
-      })
-      .finally(() => {
-        if (!cancelled) setFollowUpsLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
+      if (reqId !== followReqRef.current) return;
+      const items = r.data.items || [];
+      setFollowUps(followUpStatus ? items.filter((it) => it.follow_up_status === followUpStatus) : items);
+    } catch (err) {
+      if (reqId === followReqRef.current && !silent) toast.error(parseError(err).message);
+    } finally {
+      if (reqId === followReqRef.current && !silent) setFollowUpsLoading(false);
+    }
   }, [activeStatus, followUpStatus, filters, toast]);
+
+  useEffect(() => {
+    loadFollowUps();
+  }, [loadFollowUps]);
+
+  useAutoRefresh(async () => {
+    await load({ silent: true });
+    if (activeStatus || followUpStatus) await loadFollowUps({ silent: true });
+  });
 
   const setF = (k, v) => {
     setFilters((f) => ({ ...f, [k]: v }));
@@ -142,7 +149,11 @@ export default function MonitoringPage() {
 
   return (
     <div className="pb-10">
-      <PageHeader title="Dashboard Monitoring" subtitle="Pantau status tindak lanjut dan detail item mitigasi per status" />
+      <PageHeader
+        title="Dashboard Monitoring"
+        subtitle="Pantau status tindak lanjut dan detail item mitigasi per status"
+        actions={<AutoRefreshBadge lastUpdated={lastUpdated} />}
+      />
 
       <Card className="mb-4 p-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

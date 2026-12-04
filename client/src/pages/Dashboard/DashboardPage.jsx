@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import clsx from 'clsx';
 import {
   Area,
@@ -15,9 +15,10 @@ import {
   YAxis,
 } from 'recharts';
 import api from '../../api/client';
-import { Card, PageHeader, Spinner, EmptyState } from '../../components/ui/Common';
+import { Card, PageHeader, Spinner, EmptyState, AutoRefreshBadge } from '../../components/ui/Common';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { RISK_LEVEL_COLORS } from '../../constants';
 
 const TOOLTIP_STYLE = {
@@ -432,38 +433,52 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [lastUpdated, setLastUpdated] = useState(null);
   const [detail, setDetail] = useState(null);
   const [detailState, setDetailState] = useState({ loading: false, rows: [], total: 0, error: null });
 
-  useEffect(() => {
-    api
-      .get('/dashboard')
-      .then((res) => setData(res.data.data))
-      .finally(() => setLoading(false));
+  const loadDashboard = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
+    try {
+      const res = await api.get('/dashboard');
+      setData(res.data.data);
+      setLastUpdated(Date.now());
+    } catch {
+      if (!silent) setData(null);
+    } finally {
+      if (!silent) setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    if (!detail) {
-      setDetailState({ loading: false, rows: [], total: 0, error: null });
-      return undefined;
-    }
-    let cancelled = false;
-    setDetailState({ loading: true, rows: [], total: 0, error: null });
-    api
-      .get('/dashboard/events', { params: { mode: detail.mode, level: detail.level } })
-      .then((res) => {
-        if (cancelled) return;
+    loadDashboard();
+  }, [loadDashboard]);
+
+  useAutoRefresh(() => loadDashboard({ silent: true }));
+
+  const loadDetail = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!detail) {
+        setDetailState({ loading: false, rows: [], total: 0, error: null });
+        return;
+      }
+      if (!silent) setDetailState({ loading: true, rows: [], total: 0, error: null });
+      try {
+        const res = await api.get('/dashboard/events', { params: { mode: detail.mode, level: detail.level } });
         const d = res.data.data || { data: [], total: 0 };
         setDetailState({ loading: false, rows: d.data || [], total: d.total || 0, error: null });
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setDetailState({ loading: false, rows: [], total: 0, error: 'Gagal memuat detail risk event.' });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [detail]);
+      } catch {
+        if (!silent) setDetailState({ loading: false, rows: [], total: 0, error: 'Gagal memuat detail risk event.' });
+      }
+    },
+    [detail]
+  );
+
+  useEffect(() => {
+    loadDetail();
+  }, [loadDetail]);
+
+  useAutoRefresh(() => loadDetail({ silent: true }), { enabled: !!detail });
 
   const selectLevel = (mode, level) => {
     setDetail((cur) => (cur && cur.mode === mode && cur.level === level ? null : { mode, level }));
@@ -492,9 +507,12 @@ export default function DashboardPage() {
         title="Dashboard Risiko"
         subtitle={`Ringkasan risiko${user?.branch_name ? ` — ${user.branch_name}` : ''}`}
         actions={
-          <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-500 shadow-sm">
-            {today}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <AutoRefreshBadge lastUpdated={lastUpdated} />
+            <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-500 shadow-sm">
+              {today}
+            </span>
+          </div>
         }
       />
 

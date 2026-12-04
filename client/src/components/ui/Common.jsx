@@ -17,6 +17,26 @@ export function PageHeader({ title, subtitle, actions }) {
   );
 }
 
+export function AutoRefreshBadge({ lastUpdated, intervalSeconds = 30 }) {
+  const time = lastUpdated
+    ? new Date(lastUpdated).toLocaleTimeString('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+    : null;
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-500 shadow-sm">
+      <span className="relative flex h-2 w-2">
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+        <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+      </span>
+      Auto {intervalSeconds}s
+      {time && <span className="text-slate-400">· {time}</span>}
+    </span>
+  );
+}
+
 export function Spinner({ label }) {
   return (
     <div className="flex items-center justify-center gap-3 py-10 text-slate-500">

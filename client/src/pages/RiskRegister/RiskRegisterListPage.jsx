@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api, { parseError } from '../../api/client';
-import { Card, PageHeader, Spinner, EmptyState, Pagination, Field } from '../../components/ui/Common';
+import { Card, PageHeader, Spinner, EmptyState, Pagination, Field, AutoRefreshBadge } from '../../components/ui/Common';
 import { StatusBadge, LevelBadge } from '../../components/ui/Badges';
 import { ConfirmDialog } from '../../components/ui/Modal';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { STATUS, STATUS_LABEL } from '../../constants';
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -38,6 +39,7 @@ export default function RiskRegisterListPage() {
 
   const [data, setData] = useState({ items: [], total: 0, page: 1, limit: 15 });
   const [loading, setLoading] = useState(true);
+  const [lastUpdated, setLastUpdated] = useState(null);
   const [filters, setFilters] = useState({ q: '', year: '', status: '', branch: '', category: '', level: '' });
   const [page, setPage] = useState(1);
 
@@ -57,8 +59,8 @@ export default function RiskRegisterListPage() {
     }
   }, [can]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const params = { page, limit: 15 };
       Object.entries(filters).forEach(([k, v]) => {
@@ -66,16 +68,19 @@ export default function RiskRegisterListPage() {
       });
       const res = await api.get('/risk-registers', { params });
       setData(res.data);
+      setLastUpdated(Date.now());
     } catch (err) {
-      toast.error(parseError(err).message);
+      if (!silent) toast.error(parseError(err).message);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [page, filters, toast]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useAutoRefresh(() => load({ silent: true }));
 
   const setF = (k, v) => {
     setFilters((f) => ({ ...f, [k]: v }));
@@ -128,6 +133,7 @@ export default function RiskRegisterListPage() {
         subtitle={`${data.total} data ditemukan`}
         actions={
           <>
+            <AutoRefreshBadge lastUpdated={lastUpdated} />
             {can('export:run') && (
               <button className="btn-secondary" onClick={onExport}>
                 Export Excel

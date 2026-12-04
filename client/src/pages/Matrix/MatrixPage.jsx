@@ -1,22 +1,35 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import clsx from 'clsx';
 import api, { parseError } from '../../api/client';
-import { Card, PageHeader, Spinner, EmptyState } from '../../components/ui/Common';
+import { Card, PageHeader, Spinner, EmptyState, AutoRefreshBadge } from '../../components/ui/Common';
 import { useToast } from '../../contexts/ToastContext';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 
 export default function MatrixPage() {
   const toast = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [lastUpdated, setLastUpdated] = useState(null);
   const [mode, setMode] = useState('after'); // after | inherent
 
-  useEffect(() => {
-    api
-      .get('/matrix')
-      .then((res) => setData(res.data.data))
-      .catch((err) => toast.error(parseError(err).message))
-      .finally(() => setLoading(false));
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
+    try {
+      const res = await api.get('/matrix');
+      setData(res.data.data);
+      setLastUpdated(Date.now());
+    } catch (err) {
+      if (!silent) toast.error(parseError(err).message);
+    } finally {
+      if (!silent) setLoading(false);
+    }
   }, [toast]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useAutoRefresh(() => load({ silent: true }));
 
   if (loading) return <Spinner />;
   if (!data) return <EmptyState title="Gagal memuat matrix" />;
@@ -41,20 +54,23 @@ export default function MatrixPage() {
         title="Risk Matrix (5 × 5)"
         subtitle="Score = Likelihood × Impact. Warna mengikuti master Risk Level; konfigurasi Risk Tolerance dari Master Data."
         actions={
-          <div className="flex rounded-md border border-slate-300 bg-white p-0.5">
-            <button
-              className={clsx('rounded px-3 py-1.5 text-xs font-semibold', mode === 'inherent' ? 'bg-primary-700 text-white' : 'text-slate-600')}
-              onClick={() => setMode('inherent')}
-            >
-              Inherent
-            </button>
-            <button
-              className={clsx('rounded px-3 py-1.5 text-xs font-semibold', mode === 'after' ? 'bg-primary-700 text-white' : 'text-slate-600')}
-              onClick={() => setMode('after')}
-            >
-              After Mitigation
-            </button>
-          </div>
+          <>
+            <AutoRefreshBadge lastUpdated={lastUpdated} />
+            <div className="flex rounded-md border border-slate-300 bg-white p-0.5">
+              <button
+                className={clsx('rounded px-3 py-1.5 text-xs font-semibold', mode === 'inherent' ? 'bg-primary-700 text-white' : 'text-slate-600')}
+                onClick={() => setMode('inherent')}
+              >
+                Inherent
+              </button>
+              <button
+                className={clsx('rounded px-3 py-1.5 text-xs font-semibold', mode === 'after' ? 'bg-primary-700 text-white' : 'text-slate-600')}
+                onClick={() => setMode('after')}
+              >
+                After Mitigation
+              </button>
+            </div>
+          </>
         }
       />
 

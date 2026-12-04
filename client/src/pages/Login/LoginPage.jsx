@@ -32,9 +32,11 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-primary-900 px-4">
       <div className="w-full max-w-md">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-xl bg-jxb-red text-lg font-black text-white">
-            JXB
-          </div>
+          <img
+            src="/img/logoJXB.jpg"
+            alt="JXB"
+            className="mx-auto mb-3 h-14 w-14 rounded-xl object-cover"
+          />
           <h1 className="text-2xl font-bold text-white">Risk Management System</h1>
           <p className="mt-1 text-sm text-blue-200">Risk Register · Approval · Monitoring</p>
         </div>

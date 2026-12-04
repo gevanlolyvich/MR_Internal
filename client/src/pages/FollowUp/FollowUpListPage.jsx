@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { parseError } from '../../api/client';
-import { Card, PageHeader, Spinner, EmptyState, Tabs } from '../../components/ui/Common';
+import { Card, PageHeader, Spinner, EmptyState, Tabs, AutoRefreshBadge } from '../../components/ui/Common';
 import { StatusBadge, LevelBadge } from '../../components/ui/Badges';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { STATUS, STATUS_LABEL } from '../../constants';
 
 const QUEUE = {
@@ -38,9 +39,10 @@ export default function FollowUpListPage() {
   const [filter, setFilter] = useState('ALL');
   const [tab, setTab] = useState('queue');
   const [loading, setLoading] = useState(true);
+  const [lastUpdated, setLastUpdated] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       if (tab === 'history') {
         const res = await api.get('/risk-registers', { params: { page: 1, limit: 100 } });
@@ -56,16 +58,19 @@ export default function FollowUpListPage() {
       } else {
         setItems([]);
       }
+      setLastUpdated(Date.now());
     } catch (err) {
-      toast.error(parseError(err).message);
+      if (!silent) toast.error(parseError(err).message);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [tab, toast, user?.role]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useAutoRefresh(() => load({ silent: true }), { enabled: statuses.length > 0 });
 
   if (!statuses.length) {
     return (
@@ -91,9 +96,12 @@ export default function FollowUpListPage() {
         title="Tindak Lanjut"
         subtitle={subtitle}
         actions={
-          <button className="btn-secondary" onClick={load} disabled={loading}>
-            {loading ? 'Memuat...' : 'Muat Ulang'}
-          </button>
+          <>
+            <AutoRefreshBadge lastUpdated={lastUpdated} />
+            <button className="btn-secondary" onClick={() => load()} disabled={loading}>
+              {loading ? 'Memuat...' : 'Muat Ulang'}
+            </button>
+          </>
         }
       />
 
