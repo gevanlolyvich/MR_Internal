@@ -35,17 +35,23 @@ router.get(
   authenticate,
   authorize('dashboard:view'),
   asyncHandler(async (req, res) => {
-    const { mode, level } = req.query;
-    const result = await exportEventDetails(req.user, { mode, level });
-    const label = result.mode === 'inherent' ? 'Detail-Inherent-Risk' : 'Detail-After-Mitigation';
-    const filename = `${label}-${result.level}-${Date.now()}.xlsx`;
+    const { mode, level, status } = req.query;
+    const result = await exportEventDetails(req.user, { mode, level, status });
+    const label =
+      result.mode === 'status'
+        ? `Detail-Status-${String(result.status || 'Tindak-Lanjut').replace(/[^a-zA-Z0-9_-]+/g, '-')}`
+        : result.mode === 'inherent'
+          ? 'Detail-Inherent-Risk'
+          : 'Detail-After-Mitigation';
+    const suffix = result.mode === 'status' ? '' : `-${result.level}`;
+    const filename = `${label}${suffix}-${Date.now()}.xlsx`;
 
     audit({
       req,
       action: 'EXPORT_DASHBOARD_EVENT_DETAIL',
       entity: 'risk_register_events',
       entityId: null,
-      newValue: { mode, level, total: result.total },
+      newValue: { mode, level, status, total: result.total },
     });
 
     res.setHeader(

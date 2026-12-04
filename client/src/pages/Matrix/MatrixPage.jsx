@@ -11,11 +11,18 @@ export default function MatrixPage() {
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [mode, setMode] = useState('after'); // after | inherent
+  const [branch, setBranch] = useState('');
+  const [branches, setBranches] = useState([]);
+
+  useEffect(() => {
+    api.get('/branches').then((r) => setBranches(r.data.data || [])).catch(() => {});
+  }, []);
 
   const load = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
     try {
-      const res = await api.get('/matrix');
+      const params = branch ? { branch } : {};
+      const res = await api.get('/matrix', { params });
       setData(res.data.data);
       setLastUpdated(Date.now());
     } catch (err) {
@@ -23,7 +30,7 @@ export default function MatrixPage() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [toast]);
+  }, [branch, toast]);
 
   useEffect(() => {
     load();
@@ -56,6 +63,19 @@ export default function MatrixPage() {
         actions={
           <>
             <AutoRefreshBadge lastUpdated={lastUpdated} />
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+              Branch
+              <select
+                className="input !w-auto py-1.5 text-xs"
+                value={branch}
+                onChange={(e) => setBranch(e.target.value)}
+              >
+                <option value="">Semua</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </select>
+            </label>
             <div className="flex rounded-md border border-slate-300 bg-white p-0.5">
               <button
                 className={clsx('rounded px-3 py-1.5 text-xs font-semibold', mode === 'inherent' ? 'bg-primary-700 text-white' : 'text-slate-600')}

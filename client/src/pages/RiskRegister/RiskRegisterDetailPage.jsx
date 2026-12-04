@@ -516,6 +516,9 @@ export default function RiskRegisterDetailPage() {
                         <p className="text-sm">Ada/Tidak: <b>{ev.control_present || '-'}</b></p>
                         <p className="text-sm">Memadai: <b>{ev.control_adequacy || '-'}</b></p>
                         <p className="text-sm">Dijalankan: <b>{ev.control_implementation_pct != null ? `${ev.control_implementation_pct}%` : '-'}</b></p>
+                        <p className="mt-1 text-sm whitespace-pre-wrap">
+                          Keterangan: <b className="font-normal">{ev.control_notes || '-'}</b>
+                        </p>
                       </div>
                       <AssessBox
                         title="Residual Risk"

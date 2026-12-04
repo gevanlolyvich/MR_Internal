@@ -147,7 +147,7 @@ const findNested = async (id, conn = null) => {
   const [events] = await runner.query(
     `SELECT e.id, e.category_row_id, e.event_code, e.name, e.sort_order,
             e.inherent_likelihood, e.inherent_impact, e.inherent_score,
-            e.control_present, e.control_adequacy, e.control_implementation_pct,
+            e.control_present, e.control_adequacy, e.control_implementation_pct, e.control_notes,
             e.residual_likelihood, e.residual_impact, e.residual_score,
             e.after_likelihood, e.after_impact, e.after_score,
             e.mitigation_items
@@ -219,11 +219,11 @@ const replaceNested = async (conn, registerId, categories, eventCodePrefix = '')
         `INSERT INTO risk_register_events
            (category_row_id, event_code, name, sort_order,
             inherent_likelihood, inherent_impact, inherent_score,
-            control_present, control_adequacy, control_implementation_pct,
+            control_present, control_adequacy, control_implementation_pct, control_notes,
             residual_likelihood, residual_impact, residual_score,
             after_likelihood, after_impact, after_score,
             mitigation_items)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           categoryRowId,
           eventCode,
@@ -235,6 +235,7 @@ const replaceNested = async (conn, registerId, categories, eventCodePrefix = '')
           ev.control ? ev.control.present : null,
           ev.control ? ev.control.adequacy : null,
           ev.control ? ev.control.implementation : null,
+          ev.control && ev.control.notes ? ev.control.notes : null,
           ev.residual ? ev.residual.likelihood : null,
           ev.residual ? ev.residual.impact : null,
           ev.residual ? ev.residual.score : null,

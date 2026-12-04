@@ -14,13 +14,19 @@ router.get(
     const levels = await getLevels();
     const tolerance = await getTolerance();
 
+    const branch = req.query.branch ? Number(req.query.branch) : null;
+    const where = branch ? 'WHERE rr.branch_id = ?' : '';
+    const params = branch ? [branch] : [];
+
     // Jumlah Risk Event per sel matrix (berdasar Risk After Mitigation)
     const [cells] = await query(
       `SELECT e.after_likelihood AS likelihood, e.after_impact AS impact, COUNT(*) AS total
          FROM risk_register_events e
          JOIN risk_register_categories c ON c.id = e.category_row_id
          JOIN risk_registers rr ON rr.id = c.risk_register_id
-        GROUP BY e.after_likelihood, e.after_impact`
+        ${where}
+        GROUP BY e.after_likelihood, e.after_impact`,
+      params
     );
 
     // Jumlah inherent per sel (untuk perbandingan)
@@ -29,7 +35,9 @@ router.get(
          FROM risk_register_events e
          JOIN risk_register_categories c ON c.id = e.category_row_id
          JOIN risk_registers rr ON rr.id = c.risk_register_id
-        GROUP BY e.inherent_likelihood, e.inherent_impact`
+        ${where}
+        GROUP BY e.inherent_likelihood, e.inherent_impact`,
+      params
     );
 
     const cellMap = {};

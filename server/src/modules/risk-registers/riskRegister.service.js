@@ -138,7 +138,12 @@ const validatePayload = async (payload, user, defaultYear = new Date().getFullYe
             work_unit: cs.work_unit ? cs.work_unit.trim() : null,
           })),
           inherent: { likelihood: inhL, impact: inhI, score: inherent_score, ...levelOf(inherent_score, levels) },
-          control: { present: control.present, adequacy: control.adequacy, implementation: pct },
+          control: {
+            present: control.present,
+            adequacy: control.adequacy,
+            implementation: pct,
+            notes: trimmed(control.notes),
+          },
           residual: { likelihood: resL, impact: resI, score: residual_score, ...levelOf(residual_score, levels) },
           mitigation_items: mitigationItems.map((mi, idx) => {
             const instructionText = trimmed(mi.instruction?.text) || trimmed(mi.follow_up) || '';

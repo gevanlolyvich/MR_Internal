@@ -21,6 +21,7 @@ router.get(
     const data = await getEventDetails(req.user, {
       mode: req.query.mode,
       level: req.query.level,
+      status: req.query.status,
     });
     res.json({ success: true, data });
   })

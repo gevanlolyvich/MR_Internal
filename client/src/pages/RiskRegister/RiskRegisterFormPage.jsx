@@ -31,7 +31,7 @@ const blankEvent = () => ({
   name: '',
   causes: [blankCause()],
   inherent: { likelihood: '', impact: '' },
-  control: { present: '', adequacy: '', implementation: '' },
+  control: { present: '', adequacy: '', implementation: '', notes: '' },
   residual: { likelihood: '', impact: '' },
   mitigation_items: [blankMitigationItem()],
   after: { likelihood: '', impact: '' },
@@ -131,6 +131,7 @@ export default function RiskRegisterFormPage() {
                 present: ev.control_present || '',
                 adequacy: ev.control_adequacy || '',
                 implementation: ev.control_implementation_pct ?? '',
+                notes: ev.control_notes || '',
               },
               residual: {
                 likelihood: ev.residual_likelihood ?? '',
@@ -266,6 +267,7 @@ export default function RiskRegisterFormPage() {
           present: ev.control.present,
           adequacy: ev.control.adequacy,
           implementation: Number(ev.control.implementation),
+          notes: ev.control.notes || null,
         },
         residual: { likelihood: Number(ev.residual.likelihood), impact: Number(ev.residual.impact) },
         mitigation_items: ev.mitigation_items
@@ -773,6 +775,16 @@ function EventAssessmentFields({ sec, ci, ei, ev, mutate, errFor, lOptions, iOpt
             placeholder="80"
           />
         </Field>
+        <div className="md:col-span-3">
+          <Field label="Keterangan Existing Control" hint="Jelaskan pengendalian yang sudah ada beserta bukti/pelaksanaannya">
+            <textarea
+              className="input min-h-[80px]"
+              value={ev.control.notes}
+              onChange={(e) => set((x) => { x.control.notes = e.target.value; })}
+              placeholder="Contoh: Sudah ada SOP penagihan dan monitoring piutang bulanan oleh Finance."
+            />
+          </Field>
+        </div>
       </div>
     );
   }

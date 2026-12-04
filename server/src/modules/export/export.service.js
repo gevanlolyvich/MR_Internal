@@ -32,6 +32,7 @@ const COLUMNS = [
   { title: 'Existing Control', width: 14, key: 'control_present' },
   { title: 'Control Adequacy', width: 16, key: 'control_adequacy' },
   { title: 'Control Implementation', width: 16, key: 'control_pct' },
+  { title: 'Keterangan Existing Control', width: 40, key: 'control_notes' },
   { title: 'Residual Likelihood', width: 12, key: 'res_l' },
   { title: 'Residual Impact', width: 12, key: 'res_i' },
   { title: 'Residual Risk Level', width: 16, key: 'res_level' },
@@ -130,6 +131,7 @@ const flattenRows = async (registers, levels) => {
           control_pct: ev.control_implementation_pct !== null && ev.control_implementation_pct !== undefined
             ? `${ev.control_implementation_pct}%`
             : null,
+          control_notes: ev.control_notes || null,
           res_l: ev.residual_likelihood,
           res_i: ev.residual_impact,
           res_level: levelOf(ev.residual_score),
@@ -249,6 +251,7 @@ const exportRiskRegister = async (filters) => {
     control_present: eventIdentity,
     control_adequacy: eventIdentity,
     control_pct: eventIdentity,
+    control_notes: eventIdentity,
     res_l: eventIdentity,
     res_i: eventIdentity,
     res_level: eventIdentity,
@@ -304,7 +307,7 @@ const exportRiskRegister = async (filters) => {
           ? 'center'
           : 'left',
         vertical: 'middle',
-        wrapText: ['objective', 'event', 'cause', 'source', 'severity_description', 'work_unit', 'control_present', 'control_adequacy', 'treatment', 'instruction', 'instruction_note', 'realization', 'documents', 'mr_note'].includes(c.key),
+        wrapText: ['objective', 'event', 'cause', 'source', 'severity_description', 'work_unit', 'control_present', 'control_adequacy', 'control_notes', 'treatment', 'instruction', 'instruction_note', 'realization', 'documents', 'mr_note'].includes(c.key),
       };
 
       if (typeof text === 'string' && cell.alignment.wrapText) {
@@ -374,6 +377,7 @@ const DETAIL_COLUMNS = {
     { title: 'Existing Control', width: 14, key: 'control_present' },
     { title: 'Control Adequacy', width: 18, key: 'control_adequacy' },
     { title: 'Control Implementation', width: 16, key: 'control_pct' },
+    { title: 'Keterangan Existing Control', width: 40, key: 'control_notes' },
     { title: 'Residual Likelihood', width: 12, key: 'res_l' },
     { title: 'Residual Impact', width: 12, key: 'res_i' },
     { title: 'Residual Score', width: 12, key: 'res_score' },
@@ -392,6 +396,33 @@ const DETAIL_COLUMNS = {
     { title: 'After Mitigation Level', width: 18, key: 'aft_level' },
     { title: 'Risk Register', width: 16, key: 'risk_code' },
   ],
+  status: [
+    { title: 'Risk Category', width: 20, key: 'category' },
+    { title: 'Kode Risk Event', width: 18, key: 'event_code' },
+    { title: 'Risk Event', width: 30, key: 'event' },
+    { title: 'Inherent Likelihood', width: 12, key: 'inh_l' },
+    { title: 'Inherent Impact', width: 12, key: 'inh_i' },
+    { title: 'Inherent Score', width: 12, key: 'inh_score' },
+    { title: 'Inherent Risk Level', width: 16, key: 'inh_level' },
+    { title: 'Existing Control', width: 14, key: 'control_present' },
+    { title: 'Control Adequacy', width: 18, key: 'control_adequacy' },
+    { title: 'Control Implementation', width: 16, key: 'control_pct' },
+    { title: 'Keterangan Existing Control', width: 40, key: 'control_notes' },
+    { title: 'Residual Likelihood', width: 12, key: 'res_l' },
+    { title: 'Residual Impact', width: 12, key: 'res_i' },
+    { title: 'Residual Score', width: 12, key: 'res_score' },
+    { title: 'Residual Risk Level', width: 16, key: 'res_level' },
+    { title: 'Risk Treatment', width: 40, key: 'treatment' },
+    { title: 'After Mitigation Likelihood', width: 14, key: 'aft_l' },
+    { title: 'After Mitigation Impact', width: 14, key: 'aft_i' },
+    { title: 'After Mitigation Score', width: 14, key: 'aft_score' },
+    { title: 'After Mitigation Level', width: 18, key: 'aft_level' },
+    { title: 'Instruksi Tindak Lanjut', width: 34, key: 'instruction' },
+    { title: 'Realisasi Tindak Lanjut', width: 34, key: 'realization' },
+    { title: 'Catatan MR', width: 30, key: 'mr_note' },
+    { title: 'Status', width: 22, key: 'status_label' },
+    { title: 'Risk Register', width: 16, key: 'risk_code' },
+  ],
 };
 
 const controlPresentLabel = (value) => {
@@ -407,15 +438,20 @@ const controlAdequacyLabel = (value) => {
 };
 
 /**
- * Export Excel untuk tabel drill-down Dashboard "Inherent vs After Mitigation".
+ * Export Excel untuk tabel drill-down Dashboard (inherent / after / status tindak lanjut).
  * @param {object} user - req.user (untuk scope)
- * @param {{mode:'inherent'|'after', level:string}} filters
+ * @param {{mode:'inherent'|'after'|'status', level?:string, status?:string}} filters
  */
-const exportEventDetails = async (user, { mode, level }) => {
-  const result = await getEventDetails(user, { mode, level });
+const exportEventDetails = async (user, { mode, level, status }) => {
+  const isStatus = mode === 'status';
+  const result = await getEventDetails(user, { mode, level, status });
   const isInherent = mode === 'inherent';
   const columns = DETAIL_COLUMNS[mode];
-  const sheetName = isInherent ? 'Detail Inherent Risk' : 'Detail After Mitigation';
+  const sheetName = isStatus
+    ? `Detail ${result.status || status || 'Status'}`.slice(0, 31)
+    : isInherent
+      ? 'Detail Inherent Risk'
+      : 'Detail After Mitigation';
 
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'JXB Risk Management System';
@@ -453,11 +489,43 @@ const exportEventDetails = async (user, { mode, level }) => {
     'control_present', 'control_adequacy', 'control_pct',
     'res_l', 'res_i', 'res_score', 'res_level',
     'aft_l', 'aft_i', 'aft_score', 'aft_level',
+    'status_label',
   ];
-  const wrapKeys = ['category', 'event', 'cause', 'treatment'];
+  const wrapKeys = ['category', 'event', 'cause', 'control_notes', 'treatment', 'instruction', 'realization', 'mr_note', 'status_label'];
 
   result.data.forEach((item, idx) => {
-    const values = isInherent
+    const values = isStatus
+      ? {
+          category: item.category_name,
+          event_code: item.event_code,
+          event: item.event_name,
+          inh_l: item.inherent.likelihood,
+          inh_i: item.inherent.impact,
+          inh_score: item.inherent.score,
+          inh_level: item.inherent.level,
+          control_present: controlPresentLabel(item.control?.present),
+          control_adequacy: controlAdequacyLabel(item.control?.adequacy),
+          control_pct:
+            item.control?.implementation === null || item.control?.implementation === undefined
+              ? '-'
+              : `${item.control.implementation}%`,
+          control_notes: item.control?.notes || '-',
+          res_l: item.residual.likelihood,
+          res_i: item.residual.impact,
+          res_score: item.residual.score,
+          res_level: item.residual.level,
+          treatment: item.risk_treatment || '-',
+          aft_l: item.after?.likelihood ?? null,
+          aft_i: item.after?.impact ?? null,
+          aft_score: item.after?.score ?? null,
+          aft_level: item.after?.level ?? '-',
+          instruction: item.instruction || '-',
+          realization: item.realization || '-',
+          mr_note: item.mr_note || '-',
+          status_label: item.status_label || '-',
+          risk_code: item.risk_code,
+        }
+      : isInherent
       ? {
           category: item.category_name,
           event_code: item.event_code,
@@ -473,6 +541,7 @@ const exportEventDetails = async (user, { mode, level }) => {
             item.control.implementation === null || item.control.implementation === undefined
               ? '-'
               : `${item.control.implementation}%`,
+          control_notes: item.control.notes || '-',
           res_l: item.residual.likelihood,
           res_i: item.residual.impact,
           res_score: item.residual.score,
@@ -521,7 +590,7 @@ const exportEventDetails = async (user, { mode, level }) => {
 
     row.height = Math.min(120, Math.max(24, maxLines * 14 + 6));
 
-    (isInherent ? ['inh_level', 'res_level'] : ['aft_level']).forEach((key) => {
+    (isStatus ? ['inh_level', 'res_level', 'aft_level'] : isInherent ? ['inh_level', 'res_level'] : ['aft_level']).forEach((key) => {
       const col = columns.findIndex((c) => c.key === key) + 1;
       const cell = row.getCell(col);
       const color = LEVEL_COLORS[cell.value];
@@ -539,12 +608,12 @@ const exportEventDetails = async (user, { mode, level }) => {
   };
 
   if (!result.data.length) {
-    ws.getRow(2).getCell(1).value = 'Tidak ada data untuk level yang dipilih';
+    ws.getRow(2).getCell(1).value = isStatus ? 'Tidak ada data untuk status yang dipilih' : 'Tidak ada data untuk level yang dipilih';
     ws.getRow(2).getCell(1).font = { italic: true };
   }
 
   const buffer = await workbook.xlsx.writeBuffer();
-  return { buffer, mode, level, total: result.total };
+  return { buffer, mode, level, status, total: result.total };
 };
 
 module.exports = { exportRiskRegister, exportEventDetails, flattenRows };

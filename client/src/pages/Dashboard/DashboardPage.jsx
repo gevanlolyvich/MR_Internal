@@ -28,6 +28,13 @@ const TOOLTIP_STYLE = {
   fontSize: 12,
 };
 
+const FOLLOW_UP_STATUS_STYLE = {
+  SELESAI: 'border-green-300 bg-green-50 text-green-700',
+  BELUM_MEMADAI: 'border-amber-300 bg-amber-50 text-amber-700',
+  TIDAK_DAPAT_DITINDAKLANJUTI: 'border-orange-300 bg-orange-50 text-orange-700',
+  BELUM_DITANGGAPI_MR: 'border-blue-300 bg-blue-50 text-blue-700',
+};
+
 const ICON_PATHS = {
   layers: 'M4 7h16M4 12h16M4 17h10',
   check: 'M5 13l4 4L19 7',
@@ -251,6 +258,93 @@ function LevelDonut({ title, data, centerValue, activeLevel, onSelect }) {
   );
 }
 
+function FollowUpStatusDonut({ items, centerValue, activeStatus, onSelect }) {
+  const total = items.reduce((sum, entry) => sum + (Number(entry.value) || 0), 0);
+  const hasData = total > 0;
+  const selectable = typeof onSelect === 'function';
+
+  if (!hasData) {
+    return (
+      <div className="flex h-52 w-full items-center justify-center text-center text-xs text-slate-400">
+        Belum ada item tindak lanjut
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-2 sm:flex-row sm:gap-6">
+      <div className="relative h-40 w-40 shrink-0">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie
+              data={items}
+              dataKey="value"
+              nameKey="label"
+              innerRadius={46}
+              outerRadius={72}
+              paddingAngle={3}
+              cornerRadius={6}
+              stroke="#fff"
+              strokeWidth={2}
+            >
+              {items.map((entry) => {
+                const clickable = selectable && Number(entry.value) > 0;
+                const k = entry.key || entry.label;
+                return (
+                  <Cell
+                    key={k}
+                    fill={entry.color}
+                    fillOpacity={activeStatus && activeStatus !== entry.key ? 0.3 : 1}
+                    style={{ cursor: clickable ? 'pointer' : 'default' }}
+                    onClick={clickable ? () => onSelect(entry) : undefined}
+                  />
+                );
+              })}
+            </Pie>
+            <Tooltip
+              contentStyle={TOOLTIP_STYLE}
+              formatter={(value, name, props) => [`${value} item (${props?.payload?.pct ?? 0}%)`, name]}
+            />
+          </PieChart>
+        </ResponsiveContainer>
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+          <span className="text-2xl font-bold text-slate-800">{centerValue}%</span>
+          <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Sesuai</span>
+        </div>
+      </div>
+      <ul className="w-full max-w-sm space-y-2">
+        {items.map((entry) => {
+          const clickable = selectable && Number(entry.value) > 0;
+          const k = entry.key || entry.label;
+          return (
+            <li key={k}>
+              <button
+                type="button"
+                disabled={!clickable}
+                onClick={() => clickable && onSelect(entry)}
+                className={clsx(
+                  'flex w-full items-center justify-between gap-3 rounded-md bg-slate-50 px-2.5 py-1.5 text-left text-xs transition',
+                  clickable ? 'hover:bg-slate-100' : 'cursor-default',
+                  activeStatus === entry.key && 'bg-slate-100 ring-1 ring-slate-300'
+                )}
+              >
+                <span className="flex min-w-0 items-center gap-2 text-slate-600">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: entry.color }} />
+                  <span className="truncate font-medium">{entry.label}</span>
+                </span>
+                <span className="shrink-0 text-slate-500">
+                  <span className="font-bold text-slate-700">{entry.pct}%</span>
+                  <span className="ml-1 text-[10px] text-slate-400">({entry.value})</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function LevelPill({ level }) {
   const color = RISK_LEVEL_COLORS[level] || '#94a3b8';
   return (
@@ -300,20 +394,29 @@ function TextList({ items, empty = '-' }) {
 
 function EventDetailTable({ detail, state, onClose }) {
   const toast = useToast();
+  const isStatus = detail.mode === 'status';
   const isInherent = detail.mode === 'inherent';
   const [exporting, setExporting] = useState(false);
+  const title = isStatus
+    ? `Detail Status Tindak Lanjut — ${detail.label}`
+    : `Detail ${isInherent ? 'Inherent Risk' : 'After Mitigation'} — ${detail.level}`;
+  const description = isStatus
+    ? `${state.total} item mitigasi berstatus ${detail.label}.`
+    : `${state.total} risk event ${isInherent ? 'belum after mitigation' : 'sudah after mitigation'} pada level ${detail.level}.`;
 
   const handleExport = async () => {
     try {
       setExporting(true);
-      const res = await api.get('/export/event-details', {
-        params: { mode: detail.mode, level: detail.level },
-        responseType: 'blob',
-      });
+      const params = isStatus
+        ? { mode: detail.mode, status: detail.status }
+        : { mode: detail.mode, level: detail.level };
+      const res = await api.get('/export/event-details', { params, responseType: 'blob' });
       const url = window.URL.createObjectURL(new Blob([res.data]));
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${isInherent ? 'Detail-Inherent-Risk' : 'Detail-After-Mitigation'}-${detail.level}.xlsx`;
+      a.download = isStatus
+        ? `Detail-Status-${String(detail.status || 'Tindak-Lanjut').replace(/[^a-zA-Z0-9_-]+/g, '-')}.xlsx`
+        : `${isInherent ? 'Detail-Inherent-Risk' : 'Detail-After-Mitigation'}-${detail.level}.xlsx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -330,12 +433,8 @@ function EventDetailTable({ detail, state, onClose }) {
     <Card className="overflow-hidden xl:col-span-2">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
         <div>
-          <h3 className="text-sm font-semibold text-slate-800">
-            Detail {isInherent ? 'Inherent Risk' : 'After Mitigation'} — {detail.level}
-          </h3>
-          <p className="mt-0.5 text-xs text-slate-400">
-            {state.total} risk event {isInherent ? 'belum after mitigation' : 'sudah after mitigation'} pada level {detail.level}.
-          </p>
+          <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
+          <p className="mt-0.5 text-xs text-slate-400">{description}</p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -359,7 +458,75 @@ function EventDetailTable({ detail, state, onClose }) {
         <div className="p-5 text-xs text-rose-600">{state.error}</div>
       ) : !state.rows.length ? (
         <div className="p-5">
-          <EmptyState title="Tidak ada risk event" description={`Tidak ada event pada level ${detail.level}.`} />
+          <EmptyState
+            title={isStatus ? 'Tidak ada item tindak lanjut' : 'Tidak ada risk event'}
+            description={
+              isStatus
+                ? `Tidak ada item mitigasi dengan status ${detail.label}.`
+                : `Tidak ada event pada level ${detail.level}.`
+            }
+          />
+        </div>
+      ) : isStatus ? (
+        <div className="overflow-x-auto">
+          <table className="table-base min-w-[1400px]">
+            <thead>
+              <tr>
+                <th className="whitespace-nowrap">Risk Category</th>
+                <th className="w-[110px] whitespace-nowrap">Kode Risk Event</th>
+                <th className="w-[220px]">Risk Event</th>
+                <th className="w-[130px] whitespace-nowrap">Inherent</th>
+                <th className="w-[130px] whitespace-nowrap">Residual Risk</th>
+                <th className="min-w-[220px]">Risk Treatment</th>
+                <th className="w-[130px] whitespace-nowrap">Risk After Mitigasi</th>
+                <th className="min-w-[320px]">Tindak Lanjut</th>
+                <th className="w-[160px] whitespace-nowrap">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {state.rows.map((row, i) => (
+                <tr key={`${row.register_id}-${row.event_code}-${row.item_id ?? i}`}>
+                  <td className="max-w-[160px] whitespace-normal align-top text-xs text-slate-600">{row.category_name}</td>
+                  <td className="align-top text-[11px] font-semibold text-primary-700">{row.event_code || '-'}</td>
+                  <td className="whitespace-normal align-top text-xs font-medium text-slate-700">{row.event_name}</td>
+                  <td className="align-top">
+                    <ScoreCell {...row.inherent} />
+                  </td>
+                  <td className="align-top">
+                    <ScoreCell {...row.residual} />
+                  </td>
+                  <td className="whitespace-normal align-top text-xs leading-relaxed text-slate-600">{row.risk_treatment || '-'}</td>
+                  <td className="align-top">
+                    <ScoreCell {...(row.after || {})} />
+                  </td>
+                  <td className="min-w-[320px] whitespace-normal align-top text-xs leading-relaxed text-slate-600">
+                    {row.instruction && (
+                      <p>
+                        <span className="font-semibold text-slate-400">Instruksi:</span> {row.instruction}
+                      </p>
+                    )}
+                    {row.realization && (
+                      <p className="mt-0.5">
+                        <span className="font-semibold text-slate-400">Realisasi:</span> {row.realization}
+                      </p>
+                    )}
+                    {row.mr_note && <p className="mt-0.5 text-slate-400">Catatan MR: {row.mr_note}</p>}
+                    {!row.instruction && !row.realization && !row.mr_note && '-'}
+                  </td>
+                  <td className="align-top">
+                    <span
+                      className={clsx(
+                        'inline-flex rounded-md border px-2 py-1 text-[11px] font-semibold leading-tight whitespace-normal',
+                        FOLLOW_UP_STATUS_STYLE[row.status] || FOLLOW_UP_STATUS_STYLE.BELUM_DITANGGAPI_MR
+                      )}
+                    >
+                      {row.status_label || 'Belum Ditanggapi oleh MR'}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       ) : (
         <div className="overflow-x-auto">
@@ -404,6 +571,9 @@ function EventDetailTable({ detail, state, onClose }) {
                         </p>
                         <p>{row.control.adequacy === 'MEMADAI' ? 'Memadai' : 'Belum Memadai'}</p>
                         <p className="text-slate-400">Dijalankan {row.control.implementation ?? 0}%</p>
+                        {row.control.notes && (
+                          <p className="mt-1 whitespace-pre-wrap text-slate-500">{row.control.notes}</p>
+                        )}
                       </td>
                       <td className="align-top">
                         <ScoreCell {...row.residual} />
@@ -464,7 +634,9 @@ export default function DashboardPage() {
       }
       if (!silent) setDetailState({ loading: true, rows: [], total: 0, error: null });
       try {
-        const res = await api.get('/dashboard/events', { params: { mode: detail.mode, level: detail.level } });
+        const res = await api.get('/dashboard/events', {
+          params: { mode: detail.mode, level: detail.level, status: detail.status },
+        });
         const d = res.data.data || { data: [], total: 0 };
         setDetailState({ loading: false, rows: d.data || [], total: d.total || 0, error: null });
       } catch {
@@ -480,8 +652,11 @@ export default function DashboardPage() {
 
   useAutoRefresh(() => loadDetail({ silent: true }), { enabled: !!detail });
 
-  const selectLevel = (mode, level) => {
-    setDetail((cur) => (cur && cur.mode === mode && cur.level === level ? null : { mode, level }));
+  const selectStatus = (item) => {
+    if (!item) return;
+    setDetail((cur) =>
+      cur && cur.mode === 'status' && cur.status === item.key ? null : { mode: 'status', status: item.key, label: item.label }
+    );
   };
 
   if (loading) return <Spinner />;
@@ -490,11 +665,9 @@ export default function DashboardPage() {
   const c = data.cards;
   const ch = data.charts;
   const totalRisk = Number(c.total_risk) || 0;
-  const progress = data.mitigation_progress || { after_pct: 0, inherent_pct: 100 };
-  const afterPct = Math.min(100, Math.max(0, Number(progress.after_pct) || 0));
-  const inherentPct = Math.min(100, Math.max(0, Number(progress.inherent_pct ?? 100 - afterPct)));
-  const inherentLevelEvents = ch.by_level_inherent_events || [];
-  const afterLevelEvents = ch.by_level_after_events || [];
+  const progress = data.mitigation_progress || {};
+  const statusBreakdown = progress.status_breakdown || [];
+  const sesuaiPct = Math.min(100, Math.max(0, Number(progress.sesuai_pct) || 0));
   const today = new Date().toLocaleDateString('id-ID', {
     day: '2-digit',
     month: 'long',
@@ -625,25 +798,17 @@ export default function DashboardPage() {
           </ChartCard>
 
           <ChartCard
-            title="Inherent vs After Mitigation"
-            description="Cincin: distribusi level per event · Tengah: % event sudah/belum after mitigation"
+            title="Status Tindak Lanjut Mitigasi"
+            description="Persentase item mitigasi berdasarkan status tindak lanjut · Tengah: % item sesuai"
             className="xl:col-span-2"
             empty={false}
           >
-            <div className="grid h-full grid-cols-2 gap-3 px-1 pb-1 pt-1">
-              <LevelDonut
-                title="Inherent"
-                data={inherentLevelEvents}
-                centerValue={inherentPct}
-                activeLevel={detail && detail.mode === 'inherent' ? detail.level : null}
-                onSelect={(level) => selectLevel('inherent', level)}
-              />
-              <LevelDonut
-                title="After Mitigation"
-                data={afterLevelEvents}
-                centerValue={afterPct}
-                activeLevel={detail && detail.mode === 'after' ? detail.level : null}
-                onSelect={(level) => selectLevel('after', level)}
+            <div className="h-full px-1 pb-1 pt-1">
+              <FollowUpStatusDonut
+                items={statusBreakdown}
+                centerValue={sesuaiPct}
+                activeStatus={detail && detail.mode === 'status' ? detail.status : null}
+                onSelect={selectStatus}
               />
             </div>
           </ChartCard>

@@ -160,6 +160,10 @@ const getDashboard = async (user) => {
   let totalEvents = 0;
   let inherentEvents = 0;
   let afterEvents = 0;
+  let statusSesuai = 0;
+  let statusBelumSesuai = 0;
+  let statusBelumDitindaklanjuti = 0;
+  let statusBelumDitanggapi = 0;
   const byLevelInherentEvents = levels.map((l) => ({ label: l.level, value: 0, color: l.color }));
   const byLevelAfterEvents = levels.map((l) => ({ label: l.level, value: 0, color: l.color }));
   const scoreToLevel = (score) => levels.find((l) => score >= l.min_score && score <= l.max_score);
@@ -171,6 +175,20 @@ const getDashboard = async (user) => {
       totalItems += 1;
       const realized = Boolean(String(item?.realization?.note || '').trim());
       if (realized || item?.follow_up_status === FOLLOW_UP_STATUS.SELESAI) doneItems += 1;
+
+      switch (item?.follow_up_status) {
+        case FOLLOW_UP_STATUS.SELESAI:
+          statusSesuai += 1;
+          break;
+        case FOLLOW_UP_STATUS.BELUM_MEMADAI:
+          statusBelumSesuai += 1;
+          break;
+        case FOLLOW_UP_STATUS.TIDAK_DAPAT_DITINDAKLANJUTI:
+          statusBelumDitindaklanjuti += 1;
+          break;
+        default:
+          statusBelumDitanggapi += 1;
+      }
     });
 
     const inhScore = row.inherent_score === null || row.inherent_score === undefined ? null : Number(row.inherent_score);
@@ -198,6 +216,37 @@ const getDashboard = async (user) => {
   const inherentEventPct = totalEvents ? 100 - afterEventPct : 0;
   const afterPct = totalItems ? Math.round((doneItems / totalItems) * 100) : 0;
   const inherentPct = 100 - afterPct;
+  const itemPct = (n) => (totalItems ? Math.round((n / totalItems) * 100) : 0);
+  const statusBreakdown = [
+    {
+      key: FOLLOW_UP_STATUS.SELESAI,
+      label: 'Sesuai',
+      value: statusSesuai,
+      pct: itemPct(statusSesuai),
+      color: '#16a34a',
+    },
+    {
+      key: FOLLOW_UP_STATUS.BELUM_MEMADAI,
+      label: 'Belum Sesuai',
+      value: statusBelumSesuai,
+      pct: itemPct(statusBelumSesuai),
+      color: '#f59e0b',
+    },
+    {
+      key: FOLLOW_UP_STATUS.TIDAK_DAPAT_DITINDAKLANJUTI,
+      label: 'Belum Ditindaklanjuti',
+      value: statusBelumDitindaklanjuti,
+      pct: itemPct(statusBelumDitindaklanjuti),
+      color: '#f97316',
+    },
+    {
+      key: 'BELUM_DITANGGAPI_MR',
+      label: 'Belum Ditanggapi oleh MR',
+      value: statusBelumDitanggapi,
+      pct: itemPct(statusBelumDitanggapi),
+      color: '#3b82f6',
+    },
+  ];
 
   const tolerance = await getTolerance();
 
@@ -252,6 +301,8 @@ const getDashboard = async (user) => {
       inherent_pct: inherentEventPct,
       item_after_pct: afterPct,
       item_inherent_pct: inherentPct,
+      status_breakdown: statusBreakdown,
+      sesuai_pct: itemPct(statusSesuai),
     },
     charts: {
       by_category: byCategory.map((r) => ({ label: r.label, value: Number(r.total) })),
@@ -280,33 +331,49 @@ const levelOfScore = (levels, score) => {
     : { score, level: 'Tidak Diketahui', color: '#94a3b8' };
 };
 
+const FOLLOW_UP_DETAIL_LABEL = {
+  [FOLLOW_UP_STATUS.SELESAI]: 'Sesuai',
+  [FOLLOW_UP_STATUS.BELUM_MEMADAI]: 'Belum Sesuai',
+  [FOLLOW_UP_STATUS.TIDAK_DAPAT_DITINDAKLANJUTI]: 'Belum Ditindaklanjuti',
+  BELUM_DITANGGAPI_MR: 'Belum Ditanggapi oleh MR',
+};
+
 /**
- * Detail event untuk drill-down cincin Inherent / After Mitigation.
- * mode=inherent  -> event yang belum punya after_score, difilter inherent_score
- * mode=after     -> event yang sudah punya after_score, difilter after_score
+ * Detail event untuk drill-down cincin Inherent / After Mitigation, atau
+ * rincian item mitigasi berdasarkan status tindak lanjut (mode=status).
  */
-const getEventDetails = async (user, { mode, level }) => {
-  if (!['inherent', 'after'].includes(mode)) {
-    throw ApiError.badRequest('Mode tidak valid (inherent / after)');
+const getEventDetails = async (user, { mode, level, status }) => {
+  const isStatusMode = mode === 'status';
+  if (!isStatusMode && !['inherent', 'after'].includes(mode)) {
+    throw ApiError.badRequest('Mode tidak valid (inherent / after / status)');
   }
-  if (!level) throw ApiError.badRequest('Level wajib dipilih');
 
   const levels = await getLevels();
-  const target = levels.find((l) => l.level === level);
-  if (!target) throw ApiError.badRequest('Level tidak dikenal');
+  let target = null;
+  if (isStatusMode) {
+    if (!Object.prototype.hasOwnProperty.call(FOLLOW_UP_DETAIL_LABEL, status)) {
+      throw ApiError.badRequest('Status tindak lanjut tidak valid');
+    }
+  } else {
+    if (!level) throw ApiError.badRequest('Level wajib dipilih');
+    target = levels.find((l) => l.level === level);
+    if (!target) throw ApiError.badRequest('Level tidak dikenal');
+  }
 
   const [scopeSql, scopeParams] = scopeWhere(user);
   const params = [];
   const conds = [];
 
-  if (mode === 'inherent') {
-    conds.push('e.after_score IS NULL');
-    conds.push('e.inherent_score BETWEEN ? AND ?');
-    params.push(target.min_score, target.max_score);
-  } else {
-    conds.push('e.after_score IS NOT NULL');
-    conds.push('e.after_score BETWEEN ? AND ?');
-    params.push(target.min_score, target.max_score);
+  if (!isStatusMode) {
+    if (mode === 'inherent') {
+      conds.push('e.after_score IS NULL');
+      conds.push('e.inherent_score BETWEEN ? AND ?');
+      params.push(target.min_score, target.max_score);
+    } else {
+      conds.push('e.after_score IS NOT NULL');
+      conds.push('e.after_score BETWEEN ? AND ?');
+      params.push(target.min_score, target.max_score);
+    }
   }
   if (scopeSql) {
     conds.push(scopeSql);
@@ -318,7 +385,7 @@ const getEventDetails = async (user, { mode, level }) => {
             rc.name AS category_name,
             e.id AS event_id, e.event_code, e.name AS event_name,
             e.inherent_likelihood, e.inherent_impact, e.inherent_score,
-            e.control_present, e.control_adequacy, e.control_implementation_pct,
+            e.control_present, e.control_adequacy, e.control_implementation_pct, e.control_notes,
             e.residual_likelihood, e.residual_impact, e.residual_score,
             e.after_likelihood, e.after_impact, e.after_score,
             e.mitigation_items
@@ -326,7 +393,7 @@ const getEventDetails = async (user, { mode, level }) => {
        JOIN risk_register_categories c ON c.id = e.category_row_id
        JOIN risk_registers rr ON rr.id = c.risk_register_id
        JOIN risk_categories rc ON rc.id = c.category_id
-      WHERE ${conds.join(' AND ')}
+      ${conds.length ? `WHERE ${conds.join(' AND ')}` : ''}
       ORDER BY rc.name ASC, rr.risk_code ASC, e.sort_order ASC, e.id ASC`,
     params
   );
@@ -341,6 +408,61 @@ const getEventDetails = async (user, { mode, level }) => {
         ORDER BY sort_order ASC, id ASC`,
       eventIds
     );
+  }
+
+  if (isStatusMode) {
+    const data = [];
+    rows.forEach((r) => {
+      const inherent = levelOfScore(levels, toScore(r.inherent_score));
+      const residual = levelOfScore(levels, toScore(r.residual_score));
+      const after = levelOfScore(levels, toScore(r.after_score));
+      parseMitigationItems(r.mitigation_items).forEach((item) => {
+        const itemStatus = item?.follow_up_status || null;
+        const statusKey = itemStatus || 'BELUM_DITANGGAPI_MR';
+        if (statusKey !== status) return;
+        data.push({
+          register_id: r.register_id,
+          risk_code: r.risk_code,
+          category_name: r.category_name,
+          event_code: r.event_code || '-',
+          event_name: r.event_name,
+          inherent: {
+            likelihood: toScore(r.inherent_likelihood),
+            impact: toScore(r.inherent_impact),
+            ...inherent,
+          },
+          residual: {
+            likelihood: toScore(r.residual_likelihood),
+            impact: toScore(r.residual_impact),
+            ...residual,
+          },
+          control: {
+            present: r.control_present,
+            adequacy: r.control_adequacy,
+            implementation: toScore(r.control_implementation_pct),
+            notes: r.control_notes || '',
+          },
+          risk_treatment: item?.description || '',
+          after:
+            r.after_score === null || r.after_score === undefined
+              ? null
+              : {
+                  likelihood: toScore(r.after_likelihood),
+                  impact: toScore(r.after_impact),
+                  ...after,
+                },
+          follow_up:
+            item?.realization?.note || item?.instruction?.text || item?.follow_up || item?.description || '',
+          instruction: item?.instruction?.text || item?.follow_up || '',
+          realization: item?.realization?.note || '',
+          mr_note: item?.mr_note || '',
+          status: itemStatus,
+          status_label: FOLLOW_UP_DETAIL_LABEL[statusKey],
+          item_id: item?.id || null,
+        });
+      });
+    });
+    return { mode, status, total: data.length, data };
   }
 
   const data = rows.map((r) => {
@@ -363,6 +485,7 @@ const getEventDetails = async (user, { mode, level }) => {
         present: r.control_present,
         adequacy: r.control_adequacy,
         implementation: toScore(r.control_implementation_pct),
+        notes: r.control_notes || '',
       },
       residual: {
         likelihood: toScore(r.residual_likelihood),
