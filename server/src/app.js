@@ -20,15 +20,30 @@ const auditRoutes = require('./modules/audit/audit.route');
 
 const app = express();
 
+// Di belakang proxy Vercel (X-Forwarded-For) agar express-rate-limit bekerja benar.
+// Aman untuk lokal karena hanya memengaruhi pembacaan IP.
+app.set('trust proxy', 1);
+
 app.use(helmet());
 app.use(
   cors({
-    origin: env.corsOrigin.split(',').map((o) => o.trim()),
+    origin: env.corsOrigin
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean),
     credentials: true,
   })
 );
 app.use(express.json({ limit: '2mb' }));
 if (env.nodeEnv !== 'test') app.use(morgan('dev'));
+
+app.get('/', (req, res) =>
+  res.json({
+    success: true,
+    name: 'JXB Risk Management API',
+    health: '/api/health',
+  })
+);
 
 app.get('/api/health', (req, res) => res.json({ success: true, status: 'ok' }));
 
