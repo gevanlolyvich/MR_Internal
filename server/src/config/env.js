@@ -6,6 +6,10 @@ const parseBool = (value, fallback = false) => {
 };
 
 const sslEnabled = parseBool(process.env.DB_SSL);
+const sslCaBase64 = process.env.DB_SSL_CA_BASE64
+  ? process.env.DB_SSL_CA_BASE64.replace(/\s+/g, '')
+  : '';
+const sslCa = sslCaBase64 ? Buffer.from(sslCaBase64, 'base64') : undefined;
 
 const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -18,9 +22,12 @@ const env = {
     user: process.env.DB_USER || process.env.DB_USERNAME || 'root',
     password: process.env.DB_PASSWORD || '',
     ssl: sslEnabled
-      ? { rejectUnauthorized: parseBool(process.env.DB_SSL_REJECT_UNAUTHORIZED, true) }
+      ? {
+          rejectUnauthorized: parseBool(process.env.DB_SSL_REJECT_UNAUTHORIZED, true),
+          ...(sslCa ? { ca: sslCa } : {}),
+        }
       : undefined,
-    connectionLimit: parseInt(process.env.DB_POOL_LIMIT || '10', 10),
+    connectionLimit: parseInt(process.env.DB_POOL_LIMIT || '2', 10),
     connectTimeout: parseInt(process.env.DB_CONNECT_TIMEOUT || '10000', 10),
   },
   jwt: {
