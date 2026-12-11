@@ -67,7 +67,6 @@ const COUNTER_META = {
 const getDashboard = async (user) => {
   const [scopeSql, scopeParams] = scopeWhere(user);
   const where = scopeSql ? `WHERE ${scopeSql}` : '';
-  const andWhere = scopeSql ? `AND ${scopeSql}` : '';
 
   const [totals] = await query(
     `SELECT
@@ -83,12 +82,20 @@ const getDashboard = async (user) => {
     scopeParams
   );
 
-  // Distribusi level berdasarkan Risk After Mitigation
+  // Distribusi level berdasarkan Risk After Mitigation.
+  // Derived table menghitung MAX(after_score) per register agar kompatibel dengan
+  // TiDB Cloud (yang belum mendukung subquery di kondisi JOIN ... ON).
   const [levels] = await query(
-    `SELECT lm.min_score, lm.max_score, lm.level, lm.color, COUNT(rr.id) AS total
+    `SELECT lm.min_score, lm.max_score, lm.level, lm.color, COUNT(s.risk_id) AS total
        FROM risk_level_master lm
-       LEFT JOIN risk_registers rr
-         ON ${SCORE_SUB.after} BETWEEN lm.min_score AND lm.max_score ${andWhere}
+       LEFT JOIN (
+         SELECT rr.id AS risk_id, MAX(e.after_score) AS after_score
+           FROM risk_registers rr
+           LEFT JOIN risk_register_categories c ON c.risk_register_id = rr.id
+           LEFT JOIN risk_register_events e ON e.category_row_id = c.id
+           ${where}
+          GROUP BY rr.id
+       ) s ON s.after_score BETWEEN lm.min_score AND lm.max_score
       GROUP BY lm.min_score, lm.max_score, lm.level, lm.color
       ORDER BY lm.min_score ASC`,
     scopeParams

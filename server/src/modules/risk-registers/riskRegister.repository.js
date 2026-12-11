@@ -89,7 +89,7 @@ const findList = async (filters = {}, scope = {}, pagination = {}) => {
             rr.branch_id, rr.risk_officer_id, rr.risk_owner_id,
             b.name AS branch_name,
             ow.name AS owner_name, ow.username AS owner_username,
-            of.name AS officer_name, of.username AS officer_username,
+            officer.name AS officer_name, officer.username AS officer_username,
             ${SCORE_SUB.inherent} AS inherent_score,
             ${SCORE_SUB.residual} AS residual_score,
             ${SCORE_SUB.after} AS after_score,
@@ -104,7 +104,7 @@ const findList = async (filters = {}, scope = {}, pagination = {}) => {
        FROM risk_registers rr
        JOIN branches b ON b.id = rr.branch_id
        JOIN users ow ON ow.id = rr.risk_owner_id
-       JOIN users of ON of.id = rr.risk_officer_id
+       JOIN users officer ON officer.id = rr.risk_officer_id
       ${whereSql}
       ORDER BY rr.updated_at DESC, rr.id DESC
       LIMIT ${limit} OFFSET ${offset}`,
@@ -119,11 +119,11 @@ const findHeader = async (id, conn = null) => {
   const [rows] = await runner.query(
     `SELECT rr.*, b.name AS branch_name, b.code AS branch_code,
             ow.name AS owner_name, ow.username AS owner_username, ow.email AS owner_email, ow.branch_id AS owner_branch_id,
-            of.name AS officer_name, of.username AS officer_username, of.email AS officer_email, of.branch_id AS officer_branch_id
+            officer.name AS officer_name, officer.username AS officer_username, officer.email AS officer_email, officer.branch_id AS officer_branch_id
        FROM risk_registers rr
        JOIN branches b ON b.id = rr.branch_id
        JOIN users ow ON ow.id = rr.risk_owner_id
-       JOIN users of ON of.id = rr.risk_officer_id
+       JOIN users officer ON officer.id = rr.risk_officer_id
       WHERE rr.id = ?`,
     [id]
   );

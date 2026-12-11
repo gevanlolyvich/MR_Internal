@@ -181,11 +181,11 @@ const exportRiskRegister = async (filters) => {
   const { whereSql, params } = buildWhere(filters);
   const [registers] = await query(
     `SELECT rr.id, rr.risk_code, rr.objective, rr.status,
-            b.name AS branch_name, ow.name AS owner_name, of.name AS officer_name
+            b.name AS branch_name, ow.name AS owner_name, officer.name AS officer_name
        FROM risk_registers rr
        JOIN branches b ON b.id = rr.branch_id
        JOIN users ow ON ow.id = rr.risk_owner_id
-       JOIN users of ON of.id = rr.risk_officer_id
+       JOIN users officer ON officer.id = rr.risk_officer_id
        ${whereSql}
       ORDER BY rr.risk_code ASC`,
     params
